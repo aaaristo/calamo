@@ -1,6 +1,6 @@
 # Calamo design
 
-Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare: the
+Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare and AWS: the
 library and the service work. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
@@ -264,6 +264,28 @@ full runs passed without an error.
 - Error 1042 came back once, in the first minutes of the new calling app. So give a new `workers.dev` address
   some minutes before using it.
 - Not tested yet: the service being down while calls wait, and the other clouds.
+
+### Results of step 3 on AWS
+
+The same two apps, on AWS Lambda (arm64, 512 MB) in `eu-north-1` on 2026-12-29. Both runs of `check.py` passed,
+and everything was deleted afterwards.
+
+**Rondine 0.0.7 can't deploy the service to AWS.** It sends the program uncompressed: 58 MB, over Lambda's
+limit for uploads. Compressed it has 24 MB. The test used a Rondine CLI changed to compress the package.
+
+| | Measured, from the test computer |
+|---|---|
+| Waiting for an invoice | 342 and 432 ms median in the two runs, 4.8 s slowest |
+| The first call | 2.1 s |
+| Saved in the background | visible after 0.4 to 1.1 s |
+| Saving 999 lines | 1.1 to 4.2 s |
+| Japanese invoice, fonts not in the bucket yet | 4.8 s |
+| Japanese invoice again | 0.6 s |
+| Waiting for 5,700 lines, a PDF of 4.3 MB | 34 s, measured once, cause unknown |
+| Saving 6,600 lines, a PDF of 5.0 MB | 7.6 s; the link works, a direct answer is refused with 413 |
+
+With the service blocked, a waiting call failed at once with 503. A background call was delivered 11 s
+after the block was lifted. The highest memory use wasn't recorded.
 
 ### Results of step 4
 

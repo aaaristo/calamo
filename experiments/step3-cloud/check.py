@@ -1,4 +1,4 @@
-"""Calls the deployed PDF service through the shop: python3 check.py <shop URL> <pdf URL> <key>"""
+"""Calls the deployed PDF service through the shop: python3 check.py <shop URL> <pdf URL, or - if it has none> <key>"""
 import http.client, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -55,8 +55,9 @@ expect("link", s == 200, f"{s} {body[:200] if s != 200 else ''}")
 s2, file = plain(link) if link else (0, b"")
 expect("link works without access to the service", s2 == 200 and file == r[1], f"{s2} {len(file)} bytes")
 expect("a changed link doesn't", plain(link[:-3] + "abc")[0] in (400, 403, 404) if link else False)
-s3, body = plain(pdf + doc)
-expect("the service is closed to the internet", s3 in (403, 404) and not body.startswith(b"%PDF"), f"{s3}")
+if pdf != "-":
+    s3, body = plain(pdf + doc)
+    expect("the service is closed to the internet", s3 in (403, 404) and not body.startswith(b"%PDF"), f"{s3}")
 
 s, body, _ = call("POST", "/render/invoice", {k: v for k, v in data.items() if k != "customer"})
 expect("a mistake is explained", s == 422 and b"main.typ:45" in body, f"{s}")
@@ -66,3 +67,8 @@ s, body, _ = call("PUT", f"/documents/invoice/{run}-late", lines(300), later=Tru
 expect("save 300 lines later", s == 202, f"{s} {body[:200]}")
 expect("delete", call("DELETE", doc)[0] == 204 and call("GET", doc)[0] == 404)
 expect("a deleted file's link stops working", plain(link)[0] == 404 if link else False)
+
+japanese = {**data, "customer": {**data["customer"], "name": "株式会社さくら商事"}, "note": "お支払いの際は請求書番号をご記入ください。"}
+for what in ("a Japanese invoice, fonts not loaded", "again"):
+    s, body, ms = call("POST", "/render/invoice", japanese)
+    expect(what, s == 200 and body.startswith(b"%PDF-"), f"{s} {len(body)} bytes {ms:.0f} ms {body[:200] if s != 200 else ''}")

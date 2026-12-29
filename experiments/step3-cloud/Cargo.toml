@@ -1,9 +1,0 @@
-[workspace]
-resolver = "3"
-members = ["pdf", "shop", "shop-deploy", "pdf-deploy"]
-
-[workspace.dependencies]
-rondine = "0.0.7"
-rondine-deploy = "0.0.7"
-serde = "1.0.228"
-serde_json = "1.0.145"
