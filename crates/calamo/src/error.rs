@@ -14,6 +14,10 @@ pub enum RenderError {
     TooMuchData { bytes: usize, limit: usize },
     /// The document is longer than [`Limits::pages`](crate::Limits).
     TooManyPages { pages: usize, limit: usize },
+    /// The document needs more fonts at once than [`Limits::font_bytes`](crate::Limits).
+    TooManyFonts { bytes: usize, limit: usize },
+    /// A font can't be loaded.
+    Font(String),
     /// A mistake in the template, or data that doesn't fit it: `invoice/main.typ:4: message`,
     /// one line per mistake.
     Template(String),
@@ -52,6 +56,11 @@ impl fmt::Display for RenderError {
                 f,
                 "the document has {pages} pages, and the limit is {limit}"
             ),
+            RenderError::TooManyFonts { bytes, limit } => write!(
+                f,
+                "the document needs fonts of {bytes} bytes, and the limit is {limit}"
+            ),
+            RenderError::Font(message) => f.write_str(message),
             RenderError::Template(message) => f.write_str(message),
         }
     }

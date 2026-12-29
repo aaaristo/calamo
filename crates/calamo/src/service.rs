@@ -1,6 +1,6 @@
 //! Calamo as a private Rondine app that other apps call.
 
-use crate::{render_json, RenderError, Templates};
+use crate::{render_json_with, FontFiles, RenderError, Templates};
 use rondine::app::EndpointDef;
 use rondine::prelude::*;
 use sha2::{Digest, Sha256};
@@ -88,13 +88,14 @@ pub fn service(name: &'static str, templates: &'static Templates) -> App {
         .var_or(KEEP_DAYS, "7")
         .table::<Record>()
         .bucket::<Files>()
+        .bucket::<FontFiles>()
         .schedule(calamo_delete_expired)
         .endpoints(vec![
             endpoint(
                 Method::POST,
                 "/render/{template}",
                 "render",
-                move |ctx, req| async move { render(templates, &req, ctx.now()) },
+                move |ctx, req| async move { render(templates, ctx, req).await },
             ),
             endpoint(
                 Method::PUT,
@@ -147,17 +148,18 @@ impl From<RenderError> for ApiError {
             RenderError::UnknownTemplate(_) => StatusCode::NOT_FOUND,
             RenderError::Data(_) => StatusCode::BAD_REQUEST,
             RenderError::TooMuchData { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-            RenderError::TooManyPages { .. } | RenderError::Template(_) => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            RenderError::Font(_) => StatusCode::SERVICE_UNAVAILABLE,
+            RenderError::TooManyPages { .. }
+            | RenderError::TooManyFonts { .. }
+            | RenderError::Template(_) => StatusCode::UNPROCESSABLE_ENTITY,
         };
         ApiError::new(status, e.to_string())
     }
 }
 
-fn render(templates: &Templates, req: &RawRequest, now: Timestamp) -> ApiResult<RawResponse> {
+async fn render(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<RawResponse> {
     let template = req.param("template").unwrap_or_default();
-    let (pdf, _) = render_json(templates, template, json(req)?, now)?;
+    let (pdf, _) = render_json_with(&ctx, templates, template, json(&req)?, ctx.now()).await?;
     if pdf.len() > MAX_DIRECT_BYTES {
         return Err(too_large(
             pdf.len() as u64,
@@ -193,7 +195,7 @@ async fn save(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<Raw
         expires_at,
         outcome,
     };
-    let (record, failure) = match render_json(templates, &template, json, now) {
+    let (record, failure) = match render_json_with(&ctx, templates, &template, json, now).await {
         Ok((pdf, _)) => {
             // The digest keeps two different documents apart that are saved under one ID at the same time.
             let file = format!("{}/{template}/{id}/{digest}.pdf", folder(expires_at));
@@ -204,8 +206,8 @@ async fn save(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<Raw
                 .await?;
             (record(Outcome::Saved { file, size }), None)
         }
-        // Not a template that can fail later: nothing to remember.
-        Err(e @ RenderError::UnknownTemplate(_)) => return Err(e.into()),
+        // Not the document's fault: nothing to remember.
+        Err(e @ (RenderError::UnknownTemplate(_) | RenderError::Font(_))) => return Err(e.into()),
         Err(e) => (
             record(Outcome::Failed {
                 error: e.to_string(),

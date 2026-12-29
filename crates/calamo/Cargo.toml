@@ -20,6 +20,8 @@ sha2.workspace = true
 time.workspace = true
 
 [dev-dependencies]
+rondine-local.workspace = true
+tokio.workspace = true
 tiny-skia.workspace = true
 typst-assets.workspace = true
 typst-render.workspace = true

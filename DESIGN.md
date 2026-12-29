@@ -1,7 +1,7 @@
 # Calamo design
 
-Status: draft, 2026-12-28. Steps 0 to 2 (section 10) are done: the library and the service work, and the
-service was tested on Cloudflare. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
+Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare: the
+library and the service work. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
 
@@ -123,8 +123,8 @@ and a Worker give identical bytes.
 after every render, or a busy function would slowly fill its memory. That costs no speed, because the
 data differs each time.
 
-**Limits.** By default, 1 MB of JSON and 200 pages. Only the first saves memory, because pages are
-counted after the layout.
+**Limits.** By default, 1 MB of JSON, 200 pages and 32 MB of loaded fonts. The page limit saves
+no memory, because pages are counted after the layout.
 
 ### Fonts
 
@@ -132,15 +132,31 @@ Libertinus Serif is always there. It covers Latin, Greek and Cyrillic. An app ad
 `templates/fonts`. A character that no font has is an error that names it and the line, because Typst
 would print an empty box.
 
-**Loading fonts from a bucket** is step 4, for fonts that are too large to build in, such as
-Chinese and Japanese (5 to 20 MB per style):
+**Fonts loaded when needed.** Large fonts, such as Chinese and Japanese, are only listed in the app:
 
-1. Next to the fonts is a small index with the name, style and characters of each one.
-2. Typst can't wait for a download during a render. Calamo gives it the index, notes which fonts it asks
-   for, downloads those that are missing and renders again.
-3. Loaded fonts stay in memory up to a limit, since they count towards the 128 MB on Cloudflare.
-4. Each file is named after its content, and the app lists the exact files. So a font only changes with
-   a deployment, and the same input still gives the same PDF.
+```sh
+cargo run -p calamo-fonts -- templates https://example.com/v1.0/NotoSansJP-Regular.otf
+```
+
+writes the font's address, SHA-256, names and characters to `templates/fonts/index.json`: 41 KB for two
+Japanese fonts of 9 MB. Then:
+
+1. Typst chooses fonts from the built-in ones and the list. It can't wait for a download, so Calamo
+   notes which listed fonts it asks for, loads those that are missing and renders again. If all are in
+   memory, one render is enough.
+2. The first time, a font is downloaded from its address and put in the bucket `calamo-fonts`. From then on
+   it comes from there, so the address may disappear.
+3. Its SHA-256 is checked every time. So a font only changes with a deployment, and the same input still
+   gives the same PDF.
+4. Up to 32 MB of fonts stay in memory (`Limits::font_bytes`). Those used least recently leave first.
+
+- The service does this by itself. An app that uses the library registers the bucket and calls
+  `render_with(&ctx, ..)` instead of `render`; in tests, `check_with`.
+- A file can have up to 20 MB, Rondine's limit for downloads.
+- A font without a public address can be built in, or uploaded to the bucket by hand, named by its SHA-256.
+- The very first document with a new font waits for the download. If it takes longer than the caller waits,
+  the call fails; on Cloudflare the work may be cut off too. Saving that document with `.send_later()` is safer.
+- `typst watch` doesn't know the list. Install the font on your computer to preview it.
 
 ## 5. Saving in the background
 
@@ -202,7 +218,7 @@ that expire by themselves would replace the daily clean-up.
 | 1. Library (done) | Templates, fonts, errors, limits | The sample invoice looks right, sample tests pass |
 | 2. Service (done locally) | `/render`, saved documents, links, clean-up | Another app gets a PDF both ways |
 | 3. First cloud (Cloudflare done) | A deployed service and a calling app | Both ways work, also if the service is down for a while |
-| 4. Fonts from a bucket | See section 4 | A Japanese invoice, within the memory of a Worker |
+| 4. Fonts from a bucket (done locally) | See section 4 | A Japanese invoice, within the memory of a Worker |
 | 5. Clouds | All four targets | The same PDF everywhere, costs measured |
 
 ### Results of step 0
@@ -248,6 +264,19 @@ full runs passed without an error.
 - Error 1042 came back once, in the first minutes of the new calling app. So give a new `workers.dev` address
   some minutes before using it.
 - Not tested yet: the service being down while calls wait, and the other clouds.
+
+### Results of step 4
+
+The sample template, unchanged, with a Japanese customer and two fonts of 4.5 MB each. Measured on
+2026-12-29 in Cloudflare's local runtime, not on Cloudflare itself.
+
+| | Measured |
+|---|---|
+| Memory with both fonts loaded | 32 MB (14 MB without) |
+| Then an invoice of 1,000 lines | 67 MB |
+| Japanese invoices, fonts loaded | 9 ms, the same as others |
+| First one, with the download | 25 s on a slow connection |
+| PDF | 35 KB; only the characters used are in it |
 
 ## 11. Risks
 

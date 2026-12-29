@@ -7,7 +7,7 @@ static TEMPLATES: Templates = templates!("../../templates");
 /// `x-memory-bytes` is all of the Worker's WASM memory, which never shrinks.
 #[endpoint(POST "/render/{template}")]
 pub async fn render(ctx: Ctx, Path(template): Path<String>, Json(data): Json<serde_json::Value>) -> ApiResult<RawResponse> {
-    let res = match calamo::render(&TEMPLATES, &template, &data, ctx.now()) {
+    let res = match calamo::render_with(&ctx, &TEMPLATES, &template, &data).await {
         Ok(pdf) => RawResponse::new(StatusCode::OK).with_header("content-type", "application/pdf").with_body(pdf),
         Err(e) => RawResponse::text(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
     };
@@ -32,7 +32,7 @@ pub async fn empty(_ctx: Ctx) -> ApiResult<&'static str> {
 }
 
 pub fn app() -> App {
-    App::new("calamo-step0").endpoint(render).endpoint(fixed).endpoint(empty)
+    App::new("calamo-step0").bucket::<calamo::FontFiles>().endpoint(render).endpoint(fixed).endpoint(empty)
 }
 
 rondine_cloudflare::entry!(app);

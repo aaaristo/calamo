@@ -1,7 +1,9 @@
+use crate::fonts::{Fonts, Found, Loaded};
 use crate::{RenderError, Templates};
 use rondine::Timestamp;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use time::OffsetDateTime;
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Duration};
@@ -19,6 +21,10 @@ pub(crate) struct RenderWorld<'a> {
     data: FileId,
     json: Bytes,
     now: Option<OffsetDateTime>,
+    fonts: &'a Fonts,
+    loaded: &'a Loaded,
+    /// The remote fonts Typst asked for, loaded or not.
+    asked: Mutex<BTreeSet<usize>>,
 }
 
 fn file_id(path: &str) -> Option<FileId> {
@@ -29,8 +35,9 @@ impl<'a> RenderWorld<'a> {
     pub fn new(
         templates: &'a Templates,
         template: &str,
-        json: Vec<u8>,
+        json: Bytes,
         now: Timestamp,
+        loaded: &'a Loaded,
     ) -> Result<Self, RenderError> {
         let unknown = || RenderError::UnknownTemplate(template.to_owned());
         let main = format!("{template}/main.typ");
@@ -40,9 +47,20 @@ impl<'a> RenderWorld<'a> {
             templates,
             main: file_id(&main).ok_or_else(unknown)?,
             data: file_id(&format!("{template}/data.json")).ok_or_else(unknown)?,
-            json: Bytes::new(json),
+            json,
+            fonts: templates.fonts()?,
+            loaded,
+            asked: Mutex::default(),
             now: OffsetDateTime::from_unix_timestamp(now.as_millis().div_euclid(1000)).ok(),
         })
+    }
+
+    /// The remote fonts Typst asked for so far.
+    pub fn asked(&self) -> BTreeSet<usize> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The creation date written into the PDF.
@@ -66,7 +84,7 @@ impl World for RenderWorld<'_> {
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        &self.templates.fonts().book
+        &self.fonts.book
     }
 
     fn main(&self) -> FileId {
@@ -103,7 +121,17 @@ impl World for RenderWorld<'_> {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        self.templates.fonts().fonts.get(index).cloned()
+        match self.fonts.find(index, self.loaded) {
+            Found::Font(font) => Some(font),
+            Found::Remote(file, font) => {
+                self.asked
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(file);
+                font
+            }
+            Found::Unknown => None,
+        }
     }
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {

@@ -3,7 +3,11 @@ main = "build/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-RONDINE_BINDINGS = "{\"region\":\"workerd\",\"target\":\"workerd\",\"docs\":\"RONDINE_DOCS\"}"
+RONDINE_BINDINGS = "{\"region\":\"workerd\",\"target\":\"workerd\",\"docs\":\"RONDINE_DOCS\",\"buckets\":{\"calamo-fonts\":\"RONDINE_R2_CALAMO_FONTS\"}}"
+
+[[r2_buckets]]
+binding = "RONDINE_R2_CALAMO_FONTS"
+bucket_name = "calamo-fonts"
 
 [[durable_objects.bindings]]
 name = "RONDINE_DOCS"

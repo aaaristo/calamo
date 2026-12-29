@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/calamo", "crates/calamo-macros", "examples/pdf", "examples/pdf-deploy"]
+members = ["crates/calamo", "crates/calamo-fonts", "crates/calamo-macros", "examples/pdf", "examples/pdf-deploy"]
 exclude = ["experiments"]
 
 [workspace.package]

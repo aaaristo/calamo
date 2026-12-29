@@ -3,6 +3,7 @@
 //! After an intended change, look at the new pictures and save them with
 //! `UPDATE_PICTURES=1 cargo test -p calamo pictures`.
 
+use crate::fonts::Loaded;
 use crate::world::RenderWorld;
 use crate::{compile, Templates};
 use rondine::Timestamp;
@@ -31,11 +32,13 @@ fn invoice() {
 }
 
 fn compare(template: &str, json: &[u8]) {
+    let loaded = Loaded::new();
     let world = RenderWorld::new(
         &TEMPLATES,
         template,
-        json.to_vec(),
+        typst::foundations::Bytes::new(json.to_vec()),
         Timestamp::from_millis(1_798_416_000_000),
+        &loaded,
     )
     .unwrap();
     let (document, _) = compile(&world).unwrap();

@@ -272,3 +272,37 @@ async fn deleting() {
 fn the_app_is_valid() {
     pdf::app().validate().unwrap();
 }
+
+/// Japanese needs fonts of `templates/fonts/index.json`: this downloads 9 MB. Run it with
+/// `cargo test -p pdf -- --ignored`; it prints where the PDF is.
+#[tokio::test]
+#[ignore = "downloads fonts"]
+async fn a_japanese_invoice() {
+    let apps = start(None);
+    let mut data = invoice();
+    data["customer"] = json!({ "name": "株式会社さくら商事", "address": "東京都千代田区丸の内1-2-3\n〒100-0005", "vat": "T1234567890123" });
+    data["lines"][0]["name"] = json!("テンプレートのデザイン");
+    data["note"] = json!("お支払いの際は請求書番号をご記入ください。");
+    let render = || async {
+        apps.shop
+            .ctx()
+            .app("pdf")
+            .post("/render/invoice")
+            .json(&data)
+            .timeout(Duration::from_secs(120))
+            .await
+            .unwrap()
+    };
+    let first = render().await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text());
+    let started = std::time::Instant::now();
+    assert_eq!(render().await.body, first.body);
+    let path = std::env::temp_dir().join("calamo-japanese.pdf");
+    std::fs::write(&path, &first.body).unwrap();
+    println!(
+        "{} ({} bytes), again in {:?}",
+        path.display(),
+        first.body.len(),
+        started.elapsed()
+    );
+}

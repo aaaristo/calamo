@@ -214,17 +214,27 @@ dependencies = [
  "bytes",
  "calamo-macros",
  "rondine",
+ "rondine-local",
  "serde",
  "serde_json",
  "serde_urlencoded",
  "sha2",
  "time",
  "tiny-skia",
+ "tokio",
  "typst",
  "typst-assets",
  "typst-layout",
  "typst-pdf",
  "typst-render",
+]
+
+[[package]]
+name = "calamo-fonts"
+version = "0.0.0"
+dependencies = [
+ "calamo",
+ "serde_json",
 ]
 
 [[package]]

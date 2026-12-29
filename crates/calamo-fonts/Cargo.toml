@@ -1,0 +1,11 @@
+[package]
+name = "calamo-fonts"
+description = "Lists fonts for Calamo that are loaded when a document needs them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+calamo.workspace = true
+serde_json.workspace = true

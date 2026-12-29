@@ -43,6 +43,7 @@ static TEMPLATES: Templates = Templates::new(&[
 .with_limits(Limits {
     data_bytes: 2000,
     pages: 3,
+    ..Limits::DEFAULT
 });
 
 const NOW: Timestamp = Timestamp::from_millis(1_798_416_000_000); // 2026-12-28T00:00:00Z

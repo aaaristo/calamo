@@ -38,6 +38,12 @@ print("empty requests:", summary([request("GET", "/empty")[0] for _ in range(100
 results = [request("POST", "/render/invoice", {**data, "number": f"2027-{i:05}"}) for i in range(500)]
 print("500 different invoices:", summary([r[0] for r in results]))
 print(f"memory after 10: {results[9][1]:.1f} MB, after 500: {results[-1][1]:.1f} MB")
+# Needs two fonts of 4.5 MB each, which the first request downloads.
+japanese = {**data, "customer": {**data["customer"], "name": "株式会社さくら商事"}, "note": "お支払いの際は請求書番号をご記入ください。"}
+ms, memory, pdf = request("POST", "/render/invoice", japanese)
+print(f"Japanese: {ms:.0f} ms, {memory:.1f} MB, PDF of {len(pdf) / 1e3:.0f} KB")
+results = [request("POST", "/render/invoice", {**japanese, "number": f"2027-{i:05}"}) for i in range(50)]
+print("50 different Japanese invoices:", summary([r[0] for r in results]), f"ms, {results[-1][1]:.1f} MB")
 # WASM memory never shrinks, so each size shows the highest use so far.
 for lines in (99, 501, 999, 1500, 1800, 2100, 2400, 3000):
     try:
