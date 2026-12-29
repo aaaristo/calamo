@@ -1,0 +1,14 @@
+name = "calamo-step0"
+main = "build/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+RONDINE_BINDINGS = "{\"region\":\"workerd\",\"target\":\"workerd\",\"docs\":\"RONDINE_DOCS\"}"
+
+[[durable_objects.bindings]]
+name = "RONDINE_DOCS"
+class_name = "RondinePartition"
+
+[[migrations]]
+tag = "rondine-v1"
+new_sqlite_classes = ["RondinePartition"]

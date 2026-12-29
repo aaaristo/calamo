@@ -1,0 +1,10 @@
+[package]
+name = "calamo-macros"
+description = "The templates! macro of calamo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+proc-macro = true

@@ -1,0 +1,25 @@
+[package]
+name = "calamo"
+description = "PDF documents from templates and JSON, on any cloud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+calamo-macros.workspace = true
+rondine.workspace = true
+typst.workspace = true
+typst-layout.workspace = true
+typst-pdf.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+sha2.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+tiny-skia.workspace = true
+typst-assets.workspace = true
+typst-render.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "pdf-deploy"
+description = "Where the pdf example runs, read by the rondine CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+pdf.workspace = true
+rondine-deploy.workspace = true

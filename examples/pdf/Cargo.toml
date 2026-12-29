@@ -1,0 +1,16 @@
+[package]
+name = "pdf"
+description = "Example: Calamo as a private service for other Rondine apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+calamo.workspace = true
+rondine.workspace = true
+
+[dev-dependencies]
+rondine-local.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

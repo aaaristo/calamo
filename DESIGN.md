@@ -1,0 +1,246 @@
+# Calamo design
+
+Status: draft, 2026-12-28. Steps 0 to 2 (section 10) are done: the library and the service work, the
+service only tested locally so far. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
+
+## 1. Summary
+
+Calamo makes PDFs such as invoices, reports and letters. You write a template once in
+[Typst](https://typst.app), a typesetting language, and send it JSON. It runs as a
+[Rondine](https://github.com/aaaristo/rondine) app, so it works the same on AWS, Azure, Google Cloud,
+Cloudflare and locally, and costs nothing in compute while idle.
+
+**For whom:** developers whose apps need documents, and who don't want to run a headless browser.
+
+### Goals
+
+1. The same template and data give the same PDF on every cloud.
+2. A typical invoice takes well under a second once the function is warm (35 ms of CPU time on Cloudflare).
+3. Templates can be written and previewed with the normal Typst tools, without Calamo.
+4. Other apps can wait for a PDF, or ask for it and move on.
+
+### Not in the first version
+
+- Converting HTML to PDF
+- Templates written by people you don't trust (section 7)
+- Editing, merging or signing existing PDFs
+- A web page for managing templates
+
+## 2. A template
+
+A template is a folder:
+
+```text
+templates/invoice/
+  main.typ       the document
+  data.json      sample data, also used for previews and tests
+  logo.svg       anything the template uses
+templates/fonts/       fonts for all templates (optional)
+templates/packages/    Typst packages, such as preview/name/1.0.0/ (optional)
+```
+
+```typ
+#let data = json("data.json")
+
+= Invoice #data.number
+Customer: #data.customer
+
+#table(columns: 2,
+  [*Item*], [*Price*],
+  ..data.lines.map(l => (l.name, l.price)).flatten())
+```
+
+When Calamo renders it, the request's JSON takes the place of `data.json`. The template doesn't know the
+difference, so `typst watch templates/invoice/main.typ` shows a live preview with the sample data.
+With own fonts or packages, add `--font-path templates/fonts` or `--package-path templates/packages`.
+
+## 3. Two ways to use it
+
+**As a library, inside a Rondine app.** The simplest way when only one app needs PDFs:
+
+```rust
+let pdf: Bytes = calamo::render(&TEMPLATES, "invoice", &invoice, ctx.now())?;
+```
+
+**As a private service, called by other Rondine apps.** A small Rondine app around the library
+(`examples/pdf`), always deployed with `Env::new().private()`:
+
+```rust
+static TEMPLATES: Templates = templates!("templates");
+
+pub fn app() -> App {
+    calamo::service("pdf", &TEMPLATES)
+}
+```
+
+The calling app declares it with `App::new("shop").calls("pdf")`. Then it can wait for the PDF:
+
+```rust
+let pdf = ctx.app("pdf").post("/render/invoice").json(&invoice).await?.error_for_status()?.body;
+```
+
+or have it saved in the background and go on:
+
+```rust
+ctx.app("pdf").put("/documents/invoice/2026-0042").json(&invoice).send_later().await?;
+// later
+let link: Link = ctx.app("pdf").get("/documents/invoice/2026-0042/link").await?.error_for_status()?.json()?;
+```
+
+| Request | Answer |
+|---|---|
+| `POST /render/{template}` | The PDF. Nothing is stored |
+| `PUT /documents/{template}/{id}` | Saves the PDF in Calamo's bucket and describes it |
+| `GET /documents/{template}/{id}` | The saved PDF. `404` until it's ready, `422` with the reason if it failed |
+| `GET /documents/{template}/{id}/link?seconds=900` | A temporary link, which works for everyone who has it |
+| `DELETE /documents/{template}/{id}` | Deletes it |
+
+- An answer can have a PDF of up to 4.5 MB, the limit on AWS. Larger ones must be saved and need a link.
+- A caller waits 10 seconds by default. For long documents: `.timeout(60.seconds())`, up to 120.
+- Links work although the service is private. On Cloudflare the private Worker answers nothing else to
+  the internet.
+
+## 4. Rendering
+
+Typst is a Rust library. It asks its host for everything through one interface, `World`: the main file,
+other files, fonts and today's date. Calamo answers from memory:
+
+| Typst asks for | Calamo gives |
+|---|---|
+| `main.typ`, images | Files of the template, built into the program |
+| `data.json` | The JSON of this request |
+| Fonts | Libertinus Serif and `templates/fonts`, built into the program |
+| Today's date | The time of the request, from Rondine |
+| A package such as `@preview/...` | A copy in `templates/packages`. Nothing is downloaded while rendering |
+
+So rendering uses no disk, no network and no system fonts.
+
+**Same input, same PDF.** Fonts and the Typst version are fixed. The date that Typst writes
+into the file comes from the request, and the document ID is computed from the content. Checked: a Mac
+and a Worker give identical bytes.
+
+**Memory.** Typst keeps results of earlier work to be faster next time. Calamo clears them
+after every render, or a busy function would slowly fill its memory. That costs no speed, because the
+data differs each time.
+
+**Limits.** By default, 1 MB of JSON and 200 pages. Only the first saves memory, because pages are
+counted after the layout.
+
+### Fonts
+
+Libertinus Serif is always there. It covers Latin, Greek and Cyrillic. An app adds its own fonts in
+`templates/fonts`. A character that no font has is an error that names it and the line, because Typst
+would print an empty box.
+
+**Loading fonts from a bucket** is step 4, for fonts that are too large to build in, such as
+Chinese and Japanese (5 to 20 MB per style):
+
+1. Next to the fonts is a small index with the name, style and characters of each one.
+2. Typst can't wait for a download during a render. Calamo gives it the index, notes which fonts it asks
+   for, downloads those that are missing and renders again.
+3. Loaded fonts stay in memory up to a limit, since they count towards the 128 MB on Cloudflare.
+4. Each file is named after its content, and the app lists the exact files. So a font only changes with
+   a deployment, and the same input still gives the same PDF.
+
+## 5. Saving in the background
+
+Calamo has no queue of its own. `.send_later()` puts the call in the **calling** app's queue, and Rondine
+retries it until Calamo answers with success. So a call isn't lost if Calamo is down, and one that keeps
+failing ends in the caller's dead-letter queue, where its developers look.
+
+- **The caller chooses the ID**, because a call sent later has no answer that could carry one.
+- **Calls can arrive twice.** The same ID with the same data changes nothing. With other data it's a
+  `409`, so a document never changes once it exists. To replace it, delete it first.
+- **Data over 64 KB** doesn't fit in the queue. The caller can wait for the `PUT` instead, for example in
+  a message handler or workflow step of its own.
+- **Knowing when it's done:** ask for the document, or wait for the `PUT` in a message handler or
+  workflow step, and go on there. Calamo can't call back, because it doesn't know its callers.
+- **A mistake in the data** is retried too, up to 5 times in all. That is wasted but harmless.
+
+Saved documents are deleted after 7 days. `CALAMO_KEEP_DAYS` in the environment changes that, to a number
+of days or `forever`. All apps that may call the service can read all documents.
+
+## 6. Errors
+
+A missing field or a mistake in a template answers `422` with the file, the line and Typst's message:
+
+```json
+{ "error": "invoice/main.typ:4: dictionary does not contain key \"customer\"" }
+```
+
+## 7. Security
+
+- **Templates are trusted code.** They are part of the program, written by its developers. Typst can't
+  reach the network or the disk, but a bad template can use a lot of time and memory, and a running
+  render can't be stopped from inside the function. Accepting templates from others needs real
+  isolation, so it isn't in the first version.
+- **Data isn't trusted.** Values are inserted as text and never run as Typst code. Templates must not
+  pass data to `eval`, or use it as a file name: Typst remembers every name forever. The size of the JSON and the number of pages are limited.
+- **Access:** the service is always private. Calamo itself lets in everyone; the cloud checks that the
+  caller is an app that declares `.calls("pdf")`. Deployed without `.private()`, it would be open to
+  the internet.
+- Documents often contain personal data. Neither JSON nor PDFs are logged, and links expire.
+
+## 8. What Rondine needs first
+
+Nothing. Version 0.0.7 has what Calamo uses: calls between apps, private apps and longer timeouts. Files
+that expire by themselves would replace the daily clean-up.
+
+## 9. Testing
+
+- **Samples:** `calamo::check` renders every template with its `data.json`, so a broken one fails the
+  tests. An app calls it in a test of its own.
+- **Pictures:** pages are compared with saved images, to notice changes after an update of Typst.
+- **Same everywhere:** the same documents are rendered on every target and must be identical.
+- **Load:** many renders in one process, to check that memory stays level.
+
+## 10. Plan
+
+| Step | Result | Done when |
+|---|---|---|
+| **0. Experiment** | One invoice rendered locally **and** in a Cloudflare Worker | It fits in 128 MB; size, start and render time are measured |
+| 1. Library (done) | Templates, fonts, errors, limits | The sample invoice looks right, sample tests pass |
+| 2. Service (done locally) | `/render`, saved documents, links, clean-up | Another app gets a PDF both ways |
+| 3. First cloud | A deployed service and a calling app | Both ways work on AWS, also after a crash in between |
+| 4. Fonts from a bucket | See section 4 | A Japanese invoice, within the memory of a Worker |
+| 5. Clouds | All four targets | The same PDF everywhere, costs measured |
+
+### Results of step 0
+
+Measured on 2026-12-28 and 29, with the Worker in Cloudflare's local runtime on a Mac, then deployed
+to Cloudflare for the test. `experiments/step0-worker` has the code.
+
+| | Local | On Cloudflare | Cloudflare's limit |
+|---|---|---|---|
+| Worker size | 31.5 MB | the same | 64 MiB uncompressed |
+| Start | about 25 ms | 25 to 29 ms | 1 s |
+| CPU time of an invoice | – | 35 ms median, 217 ms at most | 10 ms on the free plan, 30 s on the paid one |
+| Answer to an invoice, with the network | 12 ms | 103 ms median (an empty request: 53 ms) | |
+| Memory, 500 invoices | 13 MB, level | 13 MB, level | 128 MB |
+| Invoice of 1,000 lines | 0.2 s, 58 MB | 2 s, 57 MB, 0.26 s of CPU | 128 MB |
+| Invoice of 2,100 lines | 0.4 s, 108 MB | 2.7 s, 108 MB | 128 MB |
+
+- **Typst fits in a Worker**, but needs the paid plan.
+- The deployed Worker gives the same bytes as a native render on a Mac.
+- **Memory limits the length of a document on Cloudflare**, not time. About 1,000 lines is safe, because
+  requests share the memory and it never shrinks. Renders that took up to 148 MB still worked in the
+  test, but Cloudflare can stop a Worker above 128 MB. Saving in the background has the same limit, so longer
+  documents need another cloud.
+- In the first minutes after the first deployment, some requests got a 404 with Cloudflare's error 1042.
+  It didn't come back in more than 600 later renders. The likely cause is the new address still rolling
+  out (not confirmed).
+
+## 11. Risks
+
+| Risk | Response |
+|---|---|
+| Too large or slow to start, mainly on Cloudflare | Not a problem on Cloudflare (step 0); every added font adds to the size |
+| Typst is at 0.15 and changes between versions | Pin it; compare pages before every update; keep it behind our own API |
+| Developers don't want to learn another template language | Good examples; previews without Calamo. |
+| Very long documents exceed the time limit | The service allows 120 seconds; Rondine up to 225 |
+| Very long documents exceed the memory on Cloudflare | Limit the size of the JSON and the pages per target; use another cloud |
+
+## 12. Open questions
+
+1. Must templates change without a deployment? Then they would live in a bucket, with versions.
+2. Are archive (PDF/A) or electronic invoice formats needed? Typst supports some of them (to check).

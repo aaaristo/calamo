@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/calamo", "crates/calamo-macros", "examples/pdf", "examples/pdf-deploy"]
+exclude = ["experiments"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.94.1"
+
+[workspace.dependencies]
+calamo = { path = "crates/calamo" }
+pdf = { path = "examples/pdf" }
+sha2 = "0.10.9"
+serde_urlencoded = "0.7.1"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
+calamo-macros = { path = "crates/calamo-macros" }
+rondine = "0.0.7"
+rondine-deploy = "0.0.7"
+rondine-local = "0.0.7"
+# Pinned exactly: a new Typst can change how documents look.
+typst = "=0.15.1"
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+typst-layout = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-render = "=0.15.1"
+bytes = "1.11.0"
+serde = "1.0.228"
+serde_json = "1.0.145"
+tiny-skia = "0.12"
+time = "0.3"

@@ -1,0 +1,15 @@
+{
+  "number": "2026-0042",
+  "date": "2026-12-28",
+  "due": "2027-01-27",
+  "currency": "EUR",
+  "seller": { "name": "Officina Penna S.r.l.", "address": "Via dell'Inchiostro 7\n24121 Bergamo, Italy", "vat": "IT01234567890" },
+  "customer": { "name": "Müller & Søn GmbH", "address": "Lindenstraße 12\n10969 Berlin, Germany", "vat": "DE123456789" },
+  "lines": [
+    { "name": "Template design", "quantity": 3, "unit_cents": 45000 },
+    { "name": "Hosting, one year", "quantity": 1, "unit_cents": 12050 },
+    { "name": "Support, hourly", "quantity": 12, "unit_cents": 8500 }
+  ],
+  "vat_percent": 22,
+  "note": "Please include the invoice number with your payment."
+}
