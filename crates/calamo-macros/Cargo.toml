@@ -3,6 +3,8 @@ name = "calamo-macros"
 description = "The templates! macro of calamo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 publish = false
 

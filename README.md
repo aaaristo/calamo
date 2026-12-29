@@ -5,7 +5,7 @@ or on your laptop. No browser and no server to run. Built on
 [Rondine](https://github.com/aaaristo/rondine) and [Typst](https://github.com/typst/typst). *Calamo* is
 Italian for the hollow shaft of a feather, once cut to make a pen.
 
-**Status: early.** The library and the service work, and the service was tested on Cloudflare. Start with
+**Status: early.** The library and the service work, and the service was tested on Cloudflare and AWS. Start with
 [`DESIGN.md`](DESIGN.md).
 
 Inside a Rondine app:
@@ -30,3 +30,14 @@ To see the sample invoice:
 ```sh
 cargo run --release --example invoice -- invoice.pdf
 ```
+
+## Development
+
+Run the tests with `cargo test`. [`DESIGN.md`](DESIGN.md) explains how it works and what comes next.
+
+## License
+
+Licensed under either the [Apache License 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your
+option. Unless you state otherwise, any contribution you submit is licensed the same way, without additional
+terms. The Libertinus Serif fonts in `crates/calamo/fonts` have their own
+[license](crates/calamo/fonts/LICENSE.txt), the SIL Open Font License.
