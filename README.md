@@ -5,7 +5,7 @@ or on your laptop. No browser and no server to run. Built on
 [Rondine](https://github.com/aaaristo/rondine) and [Typst](https://github.com/typst/typst). *Calamo* is
 Italian for the hollow shaft of a feather, once cut to make a pen.
 
-**Status: early.** The library and the service work locally; the service hasn't been deployed yet. Start with
+**Status: early.** The library and the service work, and the service was tested on Cloudflare. Start with
 [`DESIGN.md`](DESIGN.md).
 
 Inside a Rondine app:

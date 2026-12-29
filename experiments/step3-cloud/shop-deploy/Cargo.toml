@@ -1,0 +1,9 @@
+[package]
+name = "shop-test-deploy"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+shop = { path = "../shop" }
+rondine-deploy.workspace = true

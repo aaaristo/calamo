@@ -1,7 +1,7 @@
 # Calamo design
 
-Status: draft, 2026-12-28. Steps 0 to 2 (section 10) are done: the library and the service work, the
-service only tested locally so far. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
+Status: draft, 2026-12-28. Steps 0 to 2 (section 10) are done: the library and the service work, and the
+service was tested on Cloudflare. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
 
@@ -201,7 +201,7 @@ that expire by themselves would replace the daily clean-up.
 | **0. Experiment** | One invoice rendered locally **and** in a Cloudflare Worker | It fits in 128 MB; size, start and render time are measured |
 | 1. Library (done) | Templates, fonts, errors, limits | The sample invoice looks right, sample tests pass |
 | 2. Service (done locally) | `/render`, saved documents, links, clean-up | Another app gets a PDF both ways |
-| 3. First cloud | A deployed service and a calling app | Both ways work on AWS, also after a crash in between |
+| 3. First cloud (Cloudflare done) | A deployed service and a calling app | Both ways work, also if the service is down for a while |
 | 4. Fonts from a bucket | See section 4 | A Japanese invoice, within the memory of a Worker |
 | 5. Clouds | All four targets | The same PDF everywhere, costs measured |
 
@@ -229,6 +229,25 @@ to Cloudflare for the test. `experiments/step0-worker` has the code.
 - In the first minutes after the first deployment, some requests got a 404 with Cloudflare's error 1042.
   It didn't come back in more than 600 later renders. The likely cause is the new address still rolling
   out (not confirmed).
+
+### Results of step 3
+
+Measured on 2026-12-29: the private service and a small public app that calls it, both deployed to
+Cloudflare with Rondine 0.0.7. `experiments/step3-cloud` has the code. After the first minutes, three
+full runs passed without an error.
+
+| | On Cloudflare |
+|---|---|
+| Waiting for an invoice, through the calling app | 164 to 299 ms median, 2 s at most; the very first took 6.9 s |
+| Saved in the background | ready after 5 to 7 s, mostly time in the queue |
+| Saving an invoice of 999 lines | 2 to 4 s |
+| Worker size | 32 MB |
+
+- A link works for everyone who has it, and stops working when the document is deleted. All other
+  requests from the internet get a `404`.
+- Error 1042 came back once, in the first minutes of the new calling app. So give a new `workers.dev` address
+  some minutes before using it.
+- Not tested yet: the service being down while calls wait, and the other clouds.
 
 ## 11. Risks
 

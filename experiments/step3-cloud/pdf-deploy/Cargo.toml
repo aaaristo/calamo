@@ -1,0 +1,9 @@
+[package]
+name = "pdf-test-deploy"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pdf = { path = "../pdf" }
+rondine-deploy.workspace = true
