@@ -5,7 +5,7 @@ or on your laptop. No browser and no server to run. Built on
 [Rondine](https://github.com/aaaristo/rondine) and [Typst](https://github.com/typst/typst). *Calamo* is
 Italian for the hollow shaft of a feather, once cut to make a pen.
 
-**Status: early.** The library and the service work, and the service was tested on Cloudflare and AWS. Start with
+**Status: early.** The library and the service work, and the service was tested on Cloudflare, AWS and Google Cloud. Start with
 [`DESIGN.md`](https://github.com/aaaristo/calamo/blob/main/DESIGN.md).
 
 Inside a [Rondine](https://github.com/aaaristo/rondine) app, after `cargo add calamo`:
