@@ -1,6 +1,6 @@
 # Calamo design
 
-Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare, AWS and Google Cloud: the
+Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on all four clouds: the
 library and the service work. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
@@ -309,6 +309,26 @@ Two full runs of `check.py` passed, and everything was deleted afterwards.
 effect, almost two minutes after the deployment. Of four background calls sent meanwhile, three arrived later.
 The fourth used up its 5 attempts in 63 seconds and went to the dead-letter queue. So on Google Cloud, an
 outage of about a minute can already stop background calls for good; watch the dead-letter queue.
+
+### Results of step 3 on Azure
+
+The same two apps on Azure Functions (Flex Consumption, 2 GB) in `italynorth` on 2026-12-30, deployed with
+Rondine 0.0.9. Three full runs of `check.py` passed, and everything was deleted afterwards.
+
+| | Measured, from the test computer |
+|---|---|
+| Waiting for an invoice | 87 to 89 ms median in the three runs |
+| The first call | 3.7 s |
+| Saved in the background | visible after 14 s the first time, then 1.9 s |
+| Saving 999 lines | 0.6 to 0.7 s |
+| Japanese invoice, fonts not in the bucket yet | 1.0 s |
+| Japanese invoice again | 0.1 s |
+| Waiting for 5,700 lines, a PDF of 4.3 MB | 3.8 s, measured once |
+| Saving 6,600 lines, a PDF of 5.0 MB | 2.7 s; the link works, a direct answer is refused with 413 |
+| 40 invoices of 999 lines at once | all arrived, the slowest after 15 s |
+
+With the service stopped for over two minutes, a waiting call failed at once with 403. Four background calls sent
+meanwhile all arrived 18 s after it started again. Requests from the internet get a 401.
 
 ### Results of step 4
 

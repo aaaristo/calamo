@@ -1,4 +1,4 @@
-# Step 3: one app calls the PDF service on Cloudflare, AWS and Google Cloud
+# Step 3: one app calls the PDF service on every cloud
 
 The private service is `examples/pdf`, and `shop` a public app that passes requests on to it, for those who know
 the key. The results are in [`DESIGN.md`](../../DESIGN.md), section 10.
@@ -19,3 +19,5 @@ On AWS, the environment is `awstest`. Set `TEST_AWS_ACCOUNT`, `TEST_AWS_PROFILE`
 
 On Google Cloud, it is `gcptest`, with `TEST_GCP_PROJECT` and `TEST_GCP_REGION`. Wait a few minutes after deploying
 `shop`: until its permission takes effect, all calls get a 403.
+
+On Azure, it is `azuretest`, with `TEST_AZURE_TENANT`, `TEST_AZURE_SUBSCRIPTION` and `TEST_AZURE_REGION`.
