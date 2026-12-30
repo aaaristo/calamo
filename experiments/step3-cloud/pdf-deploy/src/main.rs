@@ -1,6 +1,6 @@
-//! Deploys the PDF service as a private service to the Cloudflare account in `TEST_ACCOUNT`, the AWS account in `TEST_AWS_ACCOUNT`, or the Google Cloud project in `TEST_GCP_PROJECT`.
+//! Deploys the PDF service as a private service. Each environment takes its account from the variables in the README.
 
-use rondine_deploy::{aws, cloudflare, gcp, prelude::*};
+use rondine_deploy::{aws, azure, cloudflare, gcp, prelude::*};
 
 fn main() {
     let account = std::env::var("TEST_ACCOUNT").unwrap_or_else(|_| "0".repeat(32));
@@ -21,11 +21,23 @@ fn main() {
     let on_gcp = Env::new()
         .private()
         .target(gcp::target("gcp-main").project(&project).region(&region));
+    let subscription = std::env::var("TEST_AZURE_SUBSCRIPTION")
+        .unwrap_or_else(|_| "00000000-0000-0000-0000-000000000000".into());
+    let tenant =
+        std::env::var("TEST_AZURE_TENANT").unwrap_or_else(|_| "example.onmicrosoft.com".into());
+    let region = std::env::var("TEST_AZURE_REGION").unwrap_or_else(|_| "italynorth".into());
+    let on_azure = Env::new().private().target(
+        azure::target("azure-main")
+            .tenant(&tenant)
+            .subscription(&subscription)
+            .region(&region),
+    );
     rondine_deploy::run(
         pdf::app(),
         Environments::new()
             .env("calamotest", env)
             .env("awstest", on_aws)
-            .env("gcptest", on_gcp),
+            .env("gcptest", on_gcp)
+            .env("azuretest", on_azure),
     )
 }

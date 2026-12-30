@@ -57,7 +57,7 @@ expect("link works without access to the service", s2 == 200 and file == r[1], f
 expect("a changed link doesn't", plain(link[:-3] + "abc")[0] in (400, 403, 404) if link else False)
 if pdf != "-":
     s3, body = plain(pdf + doc)
-    expect("the service is closed to the internet", s3 in (403, 404) and not body.startswith(b"%PDF"), f"{s3}")
+    expect("the service is closed to the internet", s3 in (401, 403, 404) and not body.startswith(b"%PDF"), f"{s3}")
 
 s, body, _ = call("POST", "/render/invoice", {k: v for k, v in data.items() if k != "customer"})
 expect("a mistake is explained", s == 422 and b"main.typ:45" in body, f"{s}")
