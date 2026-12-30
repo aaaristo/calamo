@@ -1,6 +1,6 @@
 # Calamo design
 
-Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare and AWS: the
+Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on Cloudflare, AWS and Google Cloud: the
 library and the service work. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
@@ -264,7 +264,7 @@ full runs passed without an error.
   requests from the internet get a `404`.
 - Error 1042 came back once, in the first minutes of the new calling app. So give a new `workers.dev` address
   some minutes before using it.
-- Not tested yet: the service being down while calls wait, and the other clouds.
+- Not tested yet: the service being down while calls wait. The other clouds follow below.
 
 ### Results of step 3 on AWS
 
@@ -288,6 +288,27 @@ hasn't been tried on a cloud with Calamo.
 
 With the service blocked, a waiting call failed at once with 503. A background call was delivered 11 s
 after the block was lifted. The highest memory use wasn't recorded.
+
+### Results of step 3 on Google Cloud
+
+The same two apps on Cloud Run (1 CPU, 512 MB) in `europe-west6` on 2026-12-30, deployed with Rondine 0.0.9.
+Two full runs of `check.py` passed, and everything was deleted afterwards.
+
+| | Measured, from the test computer |
+|---|---|
+| Waiting for an invoice | 201 and 205 ms median in the two runs, 4.2 s slowest |
+| Saved in the background | visible after 0.7 to 3.1 s |
+| Saving 999 lines | 1.0 to 1.7 s |
+| Japanese invoice, fonts not in the bucket yet | 1.5 s |
+| Japanese invoice again | 0.2 to 0.3 s |
+| Waiting for 5,700 lines, a PDF of 4.3 MB | 20 s, measured once |
+| Saving 6,600 lines, a PDF of 5.0 MB | 5.0 s; the link works, a direct answer is refused with 413 |
+| 40 invoices of 999 lines at once | all arrived, the slowest after 23 s |
+
+**A new calling app has to wait some minutes.** Google refused its calls with 403 until its new permission took
+effect, almost two minutes after the deployment. Of four background calls sent meanwhile, three arrived later.
+The fourth used up its 5 attempts in 63 seconds and went to the dead-letter queue. So on Google Cloud, an
+outage of about a minute can already stop background calls for good; watch the dead-letter queue.
 
 ### Results of step 4
 

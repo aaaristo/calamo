@@ -1,6 +1,6 @@
-//! Deploys the PDF service as a private service to the Cloudflare account in `TEST_ACCOUNT`, or the AWS account in `TEST_AWS_ACCOUNT`.
+//! Deploys the PDF service as a private service to the Cloudflare account in `TEST_ACCOUNT`, the AWS account in `TEST_AWS_ACCOUNT`, or the Google Cloud project in `TEST_GCP_PROJECT`.
 
-use rondine_deploy::{aws, cloudflare, prelude::*};
+use rondine_deploy::{aws, cloudflare, gcp, prelude::*};
 
 fn main() {
     let account = std::env::var("TEST_ACCOUNT").unwrap_or_else(|_| "0".repeat(32));
@@ -16,10 +16,16 @@ fn main() {
             .region(&region)
             .profile(&profile),
     );
+    let project = std::env::var("TEST_GCP_PROJECT").unwrap_or_else(|_| "my-project".into());
+    let region = std::env::var("TEST_GCP_REGION").unwrap_or_else(|_| "europe-west6".into());
+    let on_gcp = Env::new()
+        .private()
+        .target(gcp::target("gcp-main").project(&project).region(&region));
     rondine_deploy::run(
         pdf::app(),
         Environments::new()
             .env("calamotest", env)
-            .env("awstest", on_aws),
+            .env("awstest", on_aws)
+            .env("gcptest", on_gcp),
     )
 }
