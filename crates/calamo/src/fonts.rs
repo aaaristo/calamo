@@ -166,28 +166,82 @@ impl Fonts {
             if loaded.contains_key(&file) {
                 continue;
             }
-            self.make_room(used, self.remote[file].bytes, limit);
-            let fonts = download(ctx, &self.remote[file]).await.map_err(|e| {
-                rondine::error!(
-                    ctx,
-                    "font not loaded",
-                    font = self.remote[file].url,
-                    error = e.message()
-                );
-                RenderError::Font(format!(
-                    "the font {} can't be loaded",
-                    self.names(&BTreeSet::from([file]))
-                ))
-            })?;
-            let mut cache = self.cache();
-            // another request may have loaded it meanwhile
-            if !cache.iter().any(|(f, _)| *f == file) {
-                cache.push((file, fonts.clone()));
-            }
-            drop(cache);
+            let fonts = match self.shared(file) {
+                Some(fonts) => fonts,
+                None => {
+                    self.make_room(used, self.remote[file].bytes, limit);
+                    self.download(ctx, file).await.map_err(|e| {
+                        rondine::error!(
+                            ctx,
+                            "font not loaded",
+                            font = self.remote[file].url,
+                            error = e.message()
+                        );
+                        RenderError::Font(format!(
+                            "the font {} can't be loaded",
+                            self.names(&BTreeSet::from([file]))
+                        ))
+                    })?
+                }
+            };
             loaded.insert(file, fonts);
         }
         Ok(())
+    }
+
+    /// The font, if a request has loaded it.
+    fn shared(&self, file: usize) -> Option<Vec<Font>> {
+        let cache = self.cache();
+        let (_, fonts) = cache.iter().find(|(f, _)| *f == file)?;
+        Some(fonts.clone())
+    }
+
+    /// Requests that run at the same time may all download a font, but only one copy stays in memory:
+    /// on Cloudflare they share 128 MB.
+    async fn download(&self, ctx: &Ctx, file: usize) -> Result<Vec<Font>> {
+        let font = &self.remote[file];
+        let files = ctx.bucket::<FontFiles>();
+        let saved = files.try_get(font.sha256.as_str()).await?;
+        if let Some(fonts) = self.shared(file) {
+            return Ok(fonts);
+        }
+        let is_new = saved.is_none();
+        let contents = match saved {
+            Some(blob) => blob.bytes,
+            None => {
+                ctx.fetch(Method::GET, &font.url)
+                    .timeout(Duration::from_secs(60))
+                    .await?
+                    .error_for_status()?
+                    .body
+            }
+        };
+        if let Some(fonts) = self.shared(file) {
+            return Ok(fonts);
+        }
+        if sha256(&contents) != font.sha256 {
+            return Err(Error::internal(
+                "the file isn't the one in fonts/index.json: its SHA-256 differs",
+            ));
+        }
+        let fonts: Vec<Font> =
+            Font::iter(typst::foundations::Bytes::new(contents.clone())).collect();
+        if fonts.len() != font.faces.len() {
+            return Err(Error::internal(
+                "the file has other fonts than fonts/index.json says",
+            ));
+        }
+        {
+            let mut cache = self.cache();
+            match cache.iter().find(|(f, _)| *f == file) {
+                Some((_, shared)) => return Ok(shared.clone()),
+                None => cache.push((file, fonts.clone())),
+            }
+        }
+        if is_new {
+            files.put(&font.sha256, contents).await?;
+        }
+        Ok(fonts)
     }
 
     /// After a render: remembers what it used.
@@ -196,37 +250,6 @@ impl Fonts {
             self.make_room(files, 0, limit);
         }
     }
-}
-
-async fn download(ctx: &Ctx, font: &RemoteFont) -> Result<Vec<Font>> {
-    let files = ctx.bucket::<FontFiles>();
-    let contents = match files.try_get(font.sha256.as_str()).await? {
-        Some(blob) => blob.bytes,
-        None => {
-            let contents = ctx
-                .fetch(Method::GET, &font.url)
-                .timeout(Duration::from_secs(60))
-                .await?
-                .error_for_status()?
-                .body;
-            if sha256(&contents) == font.sha256 {
-                files.put(&font.sha256, contents.clone()).await?;
-            }
-            contents
-        }
-    };
-    if sha256(&contents) != font.sha256 {
-        return Err(Error::internal(
-            "the file isn't the one in fonts/index.json: its SHA-256 differs",
-        ));
-    }
-    let fonts: Vec<Font> = Font::iter(typst::foundations::Bytes::new(contents)).collect();
-    if fonts.len() != font.faces.len() {
-        return Err(Error::internal(
-            "the file has other fonts than fonts/index.json says",
-        ));
-    }
-    Ok(fonts)
 }
 
 fn sha256(contents: &[u8]) -> String {
