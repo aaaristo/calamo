@@ -4,23 +4,24 @@ members = ["crates/calamo", "crates/calamo-fonts", "crates/calamo-macros", "exam
 exclude = ["experiments/step0-worker"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.0.1"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/aaaristo/calamo"
+readme = "README.md"
 rust-version = "1.94.1"
 
 [workspace.dependencies]
-calamo = { path = "crates/calamo" }
+calamo = { path = "crates/calamo", version = "0.0.1" }
 pdf = { path = "examples/pdf" }
 shop = { path = "experiments/step3-cloud/shop" }
 sha2 = "0.10.9"
 serde_urlencoded = "0.7.1"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
-calamo-macros = { path = "crates/calamo-macros" }
-rondine = "0.0.7"
-rondine-deploy = "0.0.7"
-rondine-local = "0.0.7"
+calamo-macros = { path = "crates/calamo-macros", version = "0.0.1" }
+rondine = "0.0.9"
+rondine-deploy = "0.0.9"
+rondine-local = "0.0.9"
 # Pinned exactly: a new Typst can change how documents look.
 typst = "=0.15.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }

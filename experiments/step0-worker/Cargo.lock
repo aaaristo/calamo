@@ -190,7 +190,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "calamo"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "calamo-macros",
@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "calamo-macros"
-version = "0.0.0"
+version = "0.0.1"
 
 [[package]]
 name = "calamo-step0-worker"
@@ -1965,9 +1965,9 @@ checksum = "c85cd47a33a4510b1424fe796498e174c6a9cf94e606460ef022a19f3e4ff85e"
 
 [[package]]
 name = "rondine"
-version = "0.0.7"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "354325a8638e138b8cdddce6aabe85e56b741e076bc4df23df807eda877c15a0"
+checksum = "0c9ccf53197cd45f43d16b1c67c08bed17c04700aef9c1cb6e3206a38ecaf327"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1981,9 +1981,9 @@ dependencies = [
 
 [[package]]
 name = "rondine-cloudflare"
-version = "0.0.7"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d81bb789fc09c9d1014bc86957fe5348cfe5160eb7d4392bb0bfd36a5edd7ec"
+checksum = "3b149daf8652dbcfd0d8f733d11624580d1f9c89a4aa332f656f1950407e0c28"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2003,9 +2003,9 @@ dependencies = [
 
 [[package]]
 name = "rondine-macros"
-version = "0.0.7"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69cb386d81963d76af3faade6c9d73b01974de9d5db22bc32f9e63148fc196d1"
+checksum = "eb2590a1cc55275ed6af4997b3ff5a8dedf5c7241aefe5f60710921df58dbae1"
 dependencies = [
  "proc-macro2",
  "quote",

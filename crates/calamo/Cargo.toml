@@ -3,10 +3,15 @@ name = "calamo"
 description = "PDF documents from templates and JSON, on any cloud"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# OFL-1.1 is for the fonts in `fonts`
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
 repository.workspace = true
 rust-version.workspace = true
-publish = false
+readme.workspace = true
+keywords = ["pdf", "typst", "templates", "serverless", "multi-cloud"]
+categories = ["template-engine", "web-programming"]
+# the tests and examples need the templates of the repository
+exclude = ["tests", "examples"]
 
 [dependencies]
 calamo-macros.workspace = true

@@ -217,3 +217,14 @@ async fn fonts_used_least_recently_leave_the_memory() {
         .unwrap_err();
     assert!(matches!(e, RenderError::TooManyFonts { .. }));
 }
+
+#[tokio::test]
+async fn requests_at_the_same_time_share_fonts() {
+    let (app, _) = app(mono());
+    let templates = templates();
+    let render = || render_with(app.ctx(), &templates, "text", &TEXT);
+    let (a, b, c) = tokio::join!(render(), render(), render());
+    let a = a.unwrap();
+    assert_eq!(a, b.unwrap());
+    assert_eq!(a, c.unwrap());
+}

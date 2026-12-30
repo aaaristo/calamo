@@ -199,7 +199,8 @@ A missing field or a mistake in a template answers `422` with the file, the line
 
 ## 8. What Rondine needs first
 
-Nothing. Version 0.0.7 has what Calamo uses: calls between apps, private apps and longer timeouts. Files
+Nothing. Version 0.0.9 has what Calamo uses: calls between apps, private apps, longer timeouts and compressed
+packages, without which AWS refuses the service. Files
 that expire by themselves would replace the daily clean-up.
 
 ## 9. Testing
@@ -270,8 +271,9 @@ full runs passed without an error.
 The same two apps, on AWS Lambda (arm64, 512 MB) in `eu-north-1` on 2026-12-29. Both runs of `check.py` passed,
 and everything was deleted afterwards.
 
-**Rondine 0.0.7 can't deploy the service to AWS.** It sends the program uncompressed: 58 MB, over Lambda's
-limit for uploads. Compressed it has 24 MB. The test used a Rondine CLI changed to compress the package.
+**Deploying to AWS needs Rondine 0.0.9 or later.** Before, it sent the program uncompressed: 58 MB, over
+Lambda's limit for uploads. Compressed it has 24 MB. The test used 0.0.7 with the same change; 0.0.9 itself
+hasn't been tried on a cloud with Calamo.
 
 | | Measured, from the test computer |
 |---|---|
@@ -299,6 +301,20 @@ The sample template, unchanged, with a Japanese customer and two fonts of 4.5 MB
 | Japanese invoices, fonts loaded | 9 ms, the same as others |
 | First one, with the download | 25 s on a slow connection |
 | PDF | 35 KB; only the characters used are in it |
+
+**Ten calls at once.** Since Rondine 0.0.9, Cloudflare handles up to 10 background calls at the same time, and
+they can reach one Worker. Measured on 2026-12-30 with `experiments/step0-worker/parallel.py`, in the local
+runtime:
+
+| 10 calls at once | Memory of the Worker |
+|---|---|
+| Japanese invoices, fonts in the bucket | 24 MB |
+| Japanese invoices, fonts not downloaded yet | 78 MB |
+| Invoices of 999 lines | 67 MB, the same as one at a time |
+
+Requests share one copy of each font. Before that, the second row took 115 MB. All of them download a new
+font, though: on a slow connection, 7 of the 10 took longer than the 25 s that Worker allows. Background calls
+are tried again, and then find the font in the bucket.
 
 ## 11. Risks
 

@@ -15,5 +15,4 @@ rondine --deploy pdf-test-deploy down calamotest --delete-data
 ```
 
 On AWS, the environment is `awstest`. Set `TEST_AWS_ACCOUNT`, `TEST_AWS_PROFILE` and `AWS_REGION`, and give
-`check.py` a `-` as the PDF URL, because the private service has none. Rondine 0.0.7 can't upload the service
-to AWS: it needs a CLI that compresses the package.
+`check.py` a `-` as the PDF URL, because the private service has none. It needs Rondine 0.0.9 or later.
