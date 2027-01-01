@@ -16,15 +16,21 @@
 mod error;
 mod fonts;
 mod glyphs;
+mod limit;
 mod service;
 mod templates;
+mod uploads;
 mod world;
 
 pub use calamo_macros::templates;
 pub use error::RenderError;
 pub use fonts::{FontFiles, RemoteFont};
-pub use service::{service, Document, Link, KEEP_DAYS, MAX_DIRECT_BYTES};
+pub use service::{app, service, Document, Link, KEEP_DAYS, MAX_DIRECT_BYTES};
 pub use templates::{Limits, Templates};
+pub use uploads::{
+    Template, TemplateFile, TemplateFiles, TemplateSummary, TemplateVersion, MAX_TEMPLATE_BYTES,
+    MAX_TEMPLATE_FILES, MAX_VERSIONS, RENDER_SECONDS,
+};
 
 use bytes::Bytes;
 use fonts::Loaded;
@@ -191,9 +197,34 @@ fn attempt(
     now: Timestamp,
     loaded: &Loaded,
 ) -> Result<Attempt, RenderError> {
-    let limit = templates.limits().pages;
     let world = RenderWorld::new(templates, template, json, now, loaded)?;
-    let result = compile(&world).and_then(|(document, warnings)| {
+    Ok(run(templates, &world))
+}
+
+/// Renders an uploaded template, which sees only `files`. The fonts and limits are those of `templates`.
+pub(crate) fn render_files(
+    templates: &Templates,
+    name: &str,
+    files: &world::Files,
+    json: Vec<u8>,
+    now: Timestamp,
+) -> Result<Rendered, RenderError> {
+    let json = check_size(templates, json)?;
+    let loaded = Loaded::new();
+    let world = RenderWorld::uploaded(templates, name, files, json, now, &loaded)?;
+    let (result, asked) = run(templates, &world);
+    if !asked.is_empty() {
+        let names = templates.fonts()?.names(&asked);
+        return Err(RenderError::Font(format!(
+            "{name}: the font {names} isn't built in, and uploaded templates can't load fonts"
+        )));
+    }
+    result
+}
+
+fn run(templates: &Templates, world: &RenderWorld) -> Attempt {
+    let limit = templates.limits().pages;
+    let result = compile(world).and_then(|(document, warnings)| {
         let pages = document.pages().len();
         if pages > limit {
             return Err(RenderError::TooManyPages { pages, limit });
@@ -203,19 +234,16 @@ fn attempt(
             ..PdfOptions::default()
         };
         let pdf = typst_pdf::pdf(&document, &options)
-            .map_err(|e| RenderError::from_diagnostics(&world, &e))?;
+            .map_err(|e| RenderError::from_diagnostics(world, &e))?;
         Ok((
             pdf.into(),
-            warnings
-                .iter()
-                .map(|w| error::describe(&world, w))
-                .collect(),
+            warnings.iter().map(|w| error::describe(world, w)).collect(),
         ))
     });
     // Typst keeps results of earlier work and never drops them by itself. Keeping none is as fast,
     // since the data differs each time, and long documents need much less memory (DESIGN.md, 4).
     typst::comemo::evict(0);
-    Ok((result, world.asked()))
+    (result, world.asked())
 }
 
 fn compile(world: &RenderWorld) -> Result<(PagedDocument, Vec<SourceDiagnostic>), RenderError> {

@@ -1,5 +1,6 @@
 //! Calamo as a private Rondine app that other apps call.
 
+use crate::uploads::{self, VersionParam};
 use crate::{render_json_with, FontFiles, RenderError, Templates};
 use rondine::app::EndpointDef;
 use rondine::prelude::*;
@@ -31,6 +32,9 @@ pub struct Document {
     pub created_at: Timestamp,
     /// When it's deleted; never if missing.
     pub expires_at: Option<Timestamp>,
+    /// The version of the uploaded template it was made with. Missing for a built-in template.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
 }
 
 /// A temporary address of a saved document. Everyone who has it can download the PDF.
@@ -54,6 +58,9 @@ struct Record {
     digest: String,
     created_at: Timestamp,
     expires_at: Option<Timestamp>,
+    /// Of the uploaded template it was made with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    version: Option<u32>,
     outcome: Outcome,
 }
 
@@ -84,44 +91,129 @@ enum Outcome {
 /// ctx.app("pdf").put("/documents/invoice/2026-0042").json(&invoice).send_later().await?;
 /// ```
 pub fn service(name: &'static str, templates: &'static Templates) -> App {
-    App::new(name)
+    build(Service {
+        name,
+        templates,
+        uploads: false,
+    })
+}
+
+/// A ready Rondine app with the name `calamo` and no built-in templates: the apps that call it
+/// upload them while it runs. Add it to a project as a private app, and declare the call with
+/// `App::new("shop").calls("calamo")`.
+///
+/// Besides the requests of [`service`]:
+///
+/// | Request | Answer |
+/// |---|---|
+/// | `PUT /templates/{name}` | Creates or replaces the template from [`TemplateFiles`](crate::TemplateFiles), and answers with a [`Template`](crate::Template). `422` with Typst's error if it doesn't render with its `data.json` |
+/// | `GET /templates/{name}` | The [`Template`](crate::Template) and its files. `?version=3` for an older one |
+/// | `GET /templates` | A page of [`TemplateSummary`](crate::TemplateSummary). `?prefix=shop.` and `?cursor=` |
+/// | `DELETE /templates/{name}` | Deletes all its versions |
+///
+/// `POST /render/{template}` and `PUT /documents/{template}/{id}` take `?version=3`, and a render
+/// answers with the header `calamo-version`.
+///
+/// **All apps that call it share the templates and the documents.** Each can read, replace and
+/// delete all of them, so agree on names, such as `shop.invoice`.
+///
+/// ```ignore
+/// let files = TemplateFiles::new().file("main.typ", main).file("data.json", sample);
+/// ctx.app("calamo").put("/templates/shop.invoice").json(&files).await?.error_for_status()?;
+/// let pdf = ctx.app("calamo").post("/render/shop.invoice").json(&invoice).await?.error_for_status()?.body;
+/// ```
+pub fn app() -> App {
+    static NONE: Templates = Templates::new(&[]);
+    build(Service {
+        name: "calamo",
+        templates: &NONE,
+        uploads: true,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Service {
+    name: &'static str,
+    templates: &'static Templates,
+    /// Whether callers can upload templates.
+    uploads: bool,
+}
+
+/// The header of a rendered PDF with the version of the uploaded template.
+const VERSION_HEADER: &str = "calamo-version";
+
+fn build(service: Service) -> App {
+    let templates = service.templates;
+    let mut app = App::new(service.name)
         .var_or(KEEP_DAYS, "7")
         .table::<Record>()
         .bucket::<Files>()
         .bucket::<FontFiles>()
-        .schedule(calamo_delete_expired)
-        .endpoints(vec![
-            endpoint(
-                Method::POST,
-                "/render/{template}",
-                "render",
-                move |ctx, req| async move { render(templates, ctx, req).await },
-            ),
-            endpoint(
-                Method::PUT,
-                "/documents/{template}/{id}",
-                "save",
-                move |ctx, req| async move { save(templates, ctx, req).await },
-            ),
-            endpoint(
-                Method::GET,
-                "/documents/{template}/{id}",
-                "get",
-                |ctx, req| async move { get(ctx, req).await },
-            ),
-            endpoint(
-                Method::GET,
-                "/documents/{template}/{id}/link",
-                "link",
-                |ctx, req| async move { link(ctx, req).await },
-            ),
-            endpoint(
-                Method::DELETE,
-                "/documents/{template}/{id}",
-                "delete",
-                |ctx, req| async move { delete(ctx, req).await },
-            ),
-        ])
+        .schedule(calamo_delete_expired);
+    if service.uploads {
+        app = app
+            .var_or(uploads::RENDER_SECONDS, "10")
+            .table::<uploads::Stored>()
+            .bucket::<uploads::Bundles>()
+            .endpoints(vec![
+                endpoint(
+                    Method::PUT,
+                    "/templates/{name}",
+                    "put_template",
+                    move |ctx, req| async move { uploads::put(templates, ctx, req).await },
+                ),
+                endpoint(
+                    Method::GET,
+                    "/templates/{name}",
+                    "get_template",
+                    |ctx, req| async move { uploads::get(ctx, req).await },
+                ),
+                endpoint(
+                    Method::GET,
+                    "/templates",
+                    "list_templates",
+                    |ctx, req| async move { uploads::list(ctx, req).await },
+                ),
+                endpoint(
+                    Method::DELETE,
+                    "/templates/{name}",
+                    "delete_template",
+                    |ctx, req| async move { uploads::delete(ctx, req).await },
+                ),
+            ]);
+    }
+    app.endpoints(vec![
+        endpoint(
+            Method::POST,
+            "/render/{template}",
+            "render",
+            move |ctx, req| async move { render(service, ctx, req).await },
+        ),
+        endpoint(
+            Method::PUT,
+            "/documents/{template}/{id}",
+            "save",
+            move |ctx, req| async move { save(service, ctx, req).await },
+        ),
+        endpoint(
+            Method::GET,
+            "/documents/{template}/{id}",
+            "get",
+            |ctx, req| async move { get(ctx, req).await },
+        ),
+        endpoint(
+            Method::GET,
+            "/documents/{template}/{id}/link",
+            "link",
+            |ctx, req| async move { link(ctx, req).await },
+        ),
+        endpoint(
+            Method::DELETE,
+            "/documents/{template}/{id}",
+            "delete",
+            |ctx, req| async move { delete(ctx, req).await },
+        ),
+    ])
 }
 
 /// `#[endpoint]` makes functions without state, and these need the templates.
@@ -151,25 +243,56 @@ impl From<RenderError> for ApiError {
             RenderError::Font(_) => StatusCode::SERVICE_UNAVAILABLE,
             RenderError::TooManyPages { .. }
             | RenderError::TooManyFonts { .. }
+            | RenderError::TooSlow { .. }
             | RenderError::Template(_) => StatusCode::UNPROCESSABLE_ENTITY,
         };
         ApiError::new(status, e.to_string())
     }
 }
 
-async fn render(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<RawResponse> {
+impl Service {
+    /// The PDF, and the version of the template if it is an uploaded one. Built-in templates come first.
+    async fn render(
+        &self,
+        ctx: &Ctx,
+        template: &str,
+        req: &RawRequest,
+        json: Vec<u8>,
+        now: Timestamp,
+    ) -> ApiResult<Result<(Bytes, Option<u32>), RenderError>> {
+        if !self.uploads || self.templates.names().any(|n| n == template) {
+            let rendered = render_json_with(ctx, self.templates, template, json, now).await;
+            return Ok(rendered.map(|(pdf, _)| (pdf, None)));
+        }
+        let name = uploads::name(template, "template")?;
+        let asked: VersionParam = uploads::query(req)?;
+        let Some((files, version)) = uploads::load(ctx, &name, asked.version).await? else {
+            return Ok(Err(RenderError::UnknownTemplate(name)));
+        };
+        let rendered = uploads::render(ctx, self.templates, &name, files, json).await?;
+        Ok(rendered.map(|(pdf, _)| (pdf, Some(version))))
+    }
+}
+
+async fn render(service: Service, ctx: Ctx, req: RawRequest) -> ApiResult<RawResponse> {
     let template = req.param("template").unwrap_or_default();
-    let (pdf, _) = render_json_with(&ctx, templates, template, json(&req)?, ctx.now()).await?;
+    let (pdf, version) = service
+        .render(&ctx, template, &req, json(&req)?, ctx.now())
+        .await??;
     if pdf.len() > MAX_DIRECT_BYTES {
         return Err(too_large(
             pdf.len() as u64,
             "save it with PUT /documents/{template}/{id} and ask for a link",
         ));
     }
-    Ok(pdf_response(pdf))
+    let answer = pdf_response(pdf);
+    Ok(match version {
+        Some(version) => answer.with_header(VERSION_HEADER, &version.to_string()),
+        None => answer,
+    })
 }
 
-async fn save(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<RawResponse> {
+async fn save(service: Service, ctx: Ctx, req: RawRequest) -> ApiResult<RawResponse> {
     let (template, id) = names(&req)?;
     let json = json(&req)?;
     let digest: String = Sha256::digest(&json)
@@ -187,16 +310,18 @@ async fn save(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<Raw
 
     let now = ctx.now();
     let expires_at = keep(&ctx)?.map(|time| now + time);
-    let record = |outcome| Record {
+    let record = |version, outcome| Record {
         id: id.clone(),
         template: template.clone(),
         digest: digest.clone(),
         created_at: now,
         expires_at,
+        version,
         outcome,
     };
-    let (record, failure) = match render_json_with(&ctx, templates, &template, json, now).await {
-        Ok((pdf, _)) => {
+    let rendered = service.render(&ctx, &template, &req, json, now).await?;
+    let (record, failure) = match rendered {
+        Ok((pdf, version)) => {
             // The digest keeps two different documents apart that are saved under one ID at the same time.
             let file = format!("{}/{template}/{id}/{digest}.pdf", folder(expires_at));
             let size = pdf.len() as u64;
@@ -204,14 +329,17 @@ async fn save(templates: &Templates, ctx: Ctx, req: RawRequest) -> ApiResult<Raw
                 .put(&file, pdf)
                 .content_type(PDF)
                 .await?;
-            (record(Outcome::Saved { file, size }), None)
+            (record(version, Outcome::Saved { file, size }), None)
         }
         // Not the document's fault: nothing to remember.
         Err(e @ (RenderError::UnknownTemplate(_) | RenderError::Font(_))) => return Err(e.into()),
         Err(e) => (
-            record(Outcome::Failed {
-                error: e.to_string(),
-            }),
+            record(
+                None,
+                Outcome::Failed {
+                    error: e.to_string(),
+                },
+            ),
             Some(e),
         ),
     };
@@ -277,6 +405,7 @@ fn describe(record: &Record) -> Document {
         size,
         created_at: record.created_at,
         expires_at: record.expires_at,
+        version: record.version,
     }
 }
 

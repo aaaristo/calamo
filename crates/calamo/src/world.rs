@@ -1,7 +1,7 @@
 use crate::fonts::{Fonts, Found, Loaded};
 use crate::{RenderError, Templates};
 use rondine::Timestamp;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use time::OffsetDateTime;
@@ -14,9 +14,16 @@ use typst::{Library, LibraryExt, World};
 
 static LIBRARY: LazyLock<LazyHash<Library>> = LazyLock::new(|| LazyHash::new(Library::default()));
 
+/// The files of one uploaded template, by their path in its folder.
+pub(crate) type Files = BTreeMap<String, Bytes>;
+
 /// Everything Typst can see during one render. All of it is in memory.
 pub(crate) struct RenderWorld<'a> {
     templates: &'a Templates,
+    /// Of an uploaded template. Then nothing else exists: no other template and no package.
+    uploaded: Option<&'a Files>,
+    /// Before the path in messages, so that an uploaded `main.typ` reads `invoice/main.typ`.
+    prefix: String,
     main: FileId,
     data: FileId,
     json: Bytes,
@@ -45,6 +52,8 @@ impl<'a> RenderWorld<'a> {
         templates.file(&main).ok_or_else(unknown)?;
         Ok(RenderWorld {
             templates,
+            uploaded: None,
+            prefix: String::new(),
             main: file_id(&main).ok_or_else(unknown)?,
             data: file_id(&format!("{template}/data.json")).ok_or_else(unknown)?,
             json,
@@ -53,6 +62,39 @@ impl<'a> RenderWorld<'a> {
             asked: Mutex::default(),
             now: OffsetDateTime::from_unix_timestamp(now.as_millis().div_euclid(1000)).ok(),
         })
+    }
+
+    /// For an uploaded template `name`. Its `main.typ` is at the root, so no path leads out of it.
+    /// The fonts are those of `templates`.
+    pub fn uploaded(
+        templates: &'a Templates,
+        name: &str,
+        files: &'a Files,
+        json: Bytes,
+        now: Timestamp,
+        loaded: &'a Loaded,
+    ) -> Result<Self, RenderError> {
+        let unknown = || RenderError::UnknownTemplate(name.to_owned());
+        if !files.contains_key("main.typ") {
+            return Err(unknown());
+        }
+        Ok(RenderWorld {
+            templates,
+            uploaded: Some(files),
+            prefix: format!("{name}/"),
+            // The same two names for every uploaded template: Typst remembers each path forever.
+            main: file_id("main.typ").ok_or_else(unknown)?,
+            data: file_id("data.json").ok_or_else(unknown)?,
+            json,
+            fonts: templates.fonts()?,
+            loaded,
+            asked: Mutex::default(),
+            now: OffsetDateTime::from_unix_timestamp(now.as_millis().div_euclid(1000)).ok(),
+        })
+    }
+
+    pub fn prefix(&self) -> &str {
+        &self.prefix
     }
 
     /// The remote fonts Typst asked for so far.
@@ -103,6 +145,15 @@ impl World for RenderWorld<'_> {
         }
         let path = id.get();
         let mut name = path.vpath().get_without_slash().to_owned();
+        if let Some(files) = self.uploaded {
+            if let VirtualRoot::Package(p) = path.root() {
+                return Err(FileError::Package(PackageError::NotFound(p.clone())));
+            }
+            return files
+                .get(&name)
+                .cloned()
+                .ok_or_else(|| FileError::NotFound(PathBuf::from(name)));
+        }
         if let VirtualRoot::Package(p) = path.root() {
             let folder = format!("packages/{}/{}/{}", p.namespace, p.name, p.version);
             if self
