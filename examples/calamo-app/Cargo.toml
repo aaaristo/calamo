@@ -1,0 +1,12 @@
+[package]
+name = "calamo-app"
+description = "Example: makes the ready Calamo app a crate of the project, as the rondine command needs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+calamo.workspace = true
+# The `rondine` command only takes crates that depend on it for apps.
+rondine.workspace = true

@@ -262,6 +262,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "calamo-app"
+version = "0.0.1"
+dependencies = [
+ "calamo",
+ "rondine",
+]
+
+[[package]]
 name = "calamo-fonts"
 version = "0.0.1"
 dependencies = [
@@ -751,6 +759,16 @@ name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+
+[[package]]
+name = "errno"
+version = "0.3.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "euclid"
@@ -2707,9 +2725,9 @@ checksum = "c85cd47a33a4510b1424fe796498e174c6a9cf94e606460ef022a19f3e4ff85e"
 
 [[package]]
 name = "rondine"
-version = "0.0.16"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c3df3efc3d0f926fe8495d6860cc459381d3413c6ecd780c95034ab84058a0e"
+checksum = "630d02372ea3100b573dcf3ab5b484b7db3c67d34a700dffbdd14b0907dba013"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2728,9 +2746,9 @@ dependencies = [
 
 [[package]]
 name = "rondine-deploy"
-version = "0.0.16"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52d6868fe4504ebe0b04695e8c4bb15d03ecdf3e649b179efea77046dc8dd8e"
+checksum = "7d9bb384c00f2b6ea4b50cfbcb10c789dce9fb35b53125423805678588f9e8bc"
 dependencies = [
  "rondine",
  "serde",
@@ -2739,20 +2757,24 @@ dependencies = [
 
 [[package]]
 name = "rondine-fetch"
-version = "0.0.16"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3de76ff10ac8dcac89ec5a5867220676a0d2e1c5d63aa9dcef465426e3c5ead"
+checksum = "9c47326443d47b122a27aa127afb44824b72b98a3b16f194dbfeec5ea6929357"
 dependencies = [
  "futures",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "reqwest",
  "rondine",
+ "tokio",
 ]
 
 [[package]]
 name = "rondine-local"
-version = "0.0.16"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c620caf66aea18d66f2fa0be8e3530b7f9c2de30783390fdb4878cc9abaccc2"
+checksum = "c77a7224125987a80fd5cae13c435351d13bf9fd5edf520c8d3fe65c375f2dc9"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2777,9 +2799,9 @@ dependencies = [
 
 [[package]]
 name = "rondine-macros"
-version = "0.0.16"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9478e78f73e575fdc0289e384f98327d614c8868c1a9865365b0ddbbb363f0d0"
+checksum = "658b6190a3922474b6728847639584618b658364ad6578d618992a7a408d38d3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3038,8 +3060,13 @@ dependencies = [
 name = "service-deploy"
 version = "0.0.1"
 dependencies = [
- "calamo",
+ "calamo-app",
+ "rondine",
  "rondine-deploy",
+ "rondine-local",
+ "serde_json",
+ "store",
+ "tokio",
 ]
 
 [[package]]
@@ -3085,6 +3112,16 @@ version = "0.0.0"
 dependencies = [
  "rondine-deploy",
  "shop",
+]
+
+[[package]]
+name = "signal-hook-registry"
+version = "1.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
+dependencies = [
+ "errno",
+ "libc",
 ]
 
 [[package]]
@@ -3212,6 +3249,15 @@ dependencies = [
  "libc",
  "psm",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "store"
+version = "0.0.1"
+dependencies = [
+ "rondine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3445,6 +3491,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-link 0.101.0",

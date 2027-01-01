@@ -26,15 +26,23 @@ see [`examples/pdf`](https://github.com/aaaristo/calamo/blob/main/examples/pdf/s
 
 ## As a service, with templates that change while it runs
 
-`calamo::app()` is a ready app named `calamo`, without templates of its own. Deploy it as a private app, see
-[`examples/service-deploy`](https://github.com/aaaristo/calamo/blob/main/examples/service-deploy/src/main.rs).
-In a Rondine project with several apps (after Rondine 0.0.16) it is one line:
+`calamo::app()` is a ready app named `calamo`, without templates of its own. To add it to your Rondine project
+(0.0.17 or later), make a crate `calamo-app` in your workspace that depends on `calamo` and `rondine`. It has one line,
+because the `rondine` command only builds apps from crates of the workspace:
+
+```rust
+pub use calamo::app;
+```
+
+Then add it in the deploy crate, as a private app:
 
 ```rust
 Project::new()
     .app(shop::app())                  // App::new("shop").calls("calamo")
-    .app(calamo::app().private())
+    .app(calamo_app::app().private())
 ```
+
+[`examples/service-deploy`](https://github.com/aaaristo/calamo/blob/main/examples/service-deploy/src/main.rs) is such a project.
 
 The calling app uploads a template, with sample data in `data.json`, and renders it:
 
