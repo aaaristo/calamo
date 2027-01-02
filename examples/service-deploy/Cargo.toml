@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-calamo-app.workspace = true
+calamo.workspace = true
 rondine-deploy.workspace = true
 store.workspace = true
 

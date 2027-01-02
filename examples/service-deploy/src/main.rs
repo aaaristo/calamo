@@ -9,7 +9,7 @@ fn main() {
             .app(store::app()) // App::new("store").calls("calamo")
             // Always private: Calamo lets in every caller, and the cloud only lets in apps that
             // declare `.calls("calamo")`. All of them share the templates.
-            .app(calamo_app::app().private()),
+            .app(calamo::app().private()),
         environments(),
     )
 }

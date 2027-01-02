@@ -6,7 +6,7 @@ use serde_json::json;
 
 #[tokio::test]
 async fn the_template_changes_while_the_store_runs() {
-    let calamo = LocalRuntime::builder(calamo_app::app())
+    let calamo = LocalRuntime::builder(calamo::app())
         .in_memory()
         .build()
         .unwrap();

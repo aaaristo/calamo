@@ -377,9 +377,9 @@ question 1. Sections 1 to 11 describe what exists and stay true: the library, co
 
 | | Question | Proposal |
 |---|---|---|
-| A | **Rondine can't tell a called app who calls it.** Version 0.0.17 doesn't have the caller's name either | Decided on 2027-01-01: templates are not kept apart by calling app for now. All callers share one set (12.6). No name that the caller states itself, because nobody could check it |
+| A | **Rondine can't tell a called app who calls it.** Version 0.0.18 doesn't have the caller's name either | Decided on 2027-01-01: templates are not kept apart by calling app for now. All callers share one set (12.6). No name that the caller states itself, because nobody could check it |
 | B | **A running render can't be stopped.** Typst has no way to interrupt it. The time limit can only end the waiting (12.5) | Accepted for now: stuck renders are counted and logged. Open: whether an instance with a stuck render should end itself |
-| C | `Project::new().app(calamo::app().private())` compiles with Rondine 0.0.17, but the `rondine` command refuses it in a project that has `calamo` from crates.io: it only takes crates of the project's own workspace for apps | The project has a crate `calamo-app` with one line, `pub use calamo::app;`. To be dropped if Rondine accepts apps from dependencies |
+| C | Can a project use `calamo` from crates.io directly as an app? | Yes, since Rondine 0.0.18: `calamo` is a normal dependency of the deploy crate. Before, the `rondine` command only took crates of the project's own workspace |
 | D | Fonts. `calamo::app()` has only Libertinus Serif: Latin, Greek and Cyrillic | Not in this step. A project that needs other fonts keeps `calamo::service(name, &TEMPLATES)`, which gets no uploads |
 
 ### 12.2 The app
@@ -388,12 +388,12 @@ question 1. Sections 1 to 11 describe what exists and stay true: the library, co
 // in the deploy crate of a project
 Project::new()
     .app(shop::app())                  // App::new("shop").calls("calamo")
-    .app(calamo_app::app().private())  // a crate with one line: pub use calamo::app;
+    .app(calamo::app().private())      // `calamo` is a normal dependency of the deploy crate
 ```
 
 `calamo::app()` is a ready app with the name `calamo`. It has no compiled-in templates: every template
 is uploaded by an app that calls it. `examples/service-deploy` has a project with
-it and an app that calls it. The `rondine` command must be 0.0.17 or later too.
+it and an app that calls it. The `rondine` command must be 0.0.18 or later too.
 
 `calamo::service(name, &TEMPLATES)` stays exactly as it is: the endpoints of section 3, no uploads and no
 time limit. Mixing both in one app isn't part of this step.
