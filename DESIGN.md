@@ -1,7 +1,7 @@
 # Calamo design
 
 Status: draft, 2026-12-28. Steps 0 to 2 and 4 (section 10) are done, and step 3 on all four clouds: the
-library and the service work. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
+library and the service work. Section 12, templates that change while it runs, was only tested locally. Code samples are sketches, not a final API. Points marked "to check" are assumptions.
 
 ## 1. Summary
 
@@ -199,7 +199,7 @@ A missing field or a mistake in a template answers `422` with the file, the line
 
 ## 8. What Rondine needs first
 
-Nothing. Version 0.0.9 has what Calamo uses: calls between apps, private apps, longer timeouts and compressed
+Nothing for what exists (section 12 needs more). Version 0.0.9 has what Calamo uses: calls between apps, private apps, longer timeouts and compressed
 packages, without which AWS refuses the service. Files
 that expire by themselves would replace the daily clean-up.
 
@@ -367,7 +367,199 @@ are tried again, and then find the font in the bucket.
 | Very long documents exceed the time limit | The service allows 120 seconds; Rondine up to 225 |
 | Very long documents exceed the memory on Cloudflare | Limit the size of the JSON and the pages per target; use another cloud |
 
-## 12. Open questions
+## 12. Templates that change while it runs
 
-1. Must templates change without a deployment? Then they would live in a bucket, with versions.
-2. Are archive (PDF/A) or electronic invoice formats needed? Typst supports some of them (to check).
+Status: built on 2027-01-01 and tested on the local runtime only, not on a cloud. It answers what was open
+question 1. Sections 1 to 11 describe what exists and stay true: the library, compiled-in templates and
+`calamo::service(name, &TEMPLATES)` don't change.
+
+### 12.1 Decisions
+
+| | Question | Proposal |
+|---|---|---|
+| A | **Rondine can't tell a called app who calls it.** Version 0.0.18 doesn't have the caller's name either | Decided on 2027-01-01: templates are not kept apart by calling app for now. All callers share one set (12.6). No name that the caller states itself, because nobody could check it |
+| B | **A running render can't be stopped.** Typst has no way to interrupt it. The time limit can only end the waiting (12.5) | Accepted for now: stuck renders are counted and logged. Open: whether an instance with a stuck render should end itself |
+| C | Can a project use `calamo` from crates.io directly as an app? | Yes, since Rondine 0.0.18: `calamo` is a normal dependency of the deploy crate. Before, the `rondine` command only took crates of the project's own workspace |
+| D | Fonts. `calamo::app()` has only Libertinus Serif: Latin, Greek and Cyrillic | Not in this step. A project that needs other fonts keeps `calamo::service(name, &TEMPLATES)`, which gets no uploads |
+
+### 12.2 The app
+
+```rust
+// in the deploy crate of a project
+Project::new()
+    .app(shop::app())                  // App::new("shop").calls("calamo")
+    .app(calamo::app().private())      // `calamo` is a normal dependency of the deploy crate
+```
+
+`calamo::app()` is a ready app with the name `calamo`. It has no compiled-in templates: every template
+is uploaded by an app that calls it. `examples/service-deploy` has a project with
+it and an app that calls it. The `rondine` command must be 0.0.18 or later too.
+
+`calamo::service(name, &TEMPLATES)` stays exactly as it is: the endpoints of section 3, no uploads and no
+time limit. Mixing both in one app isn't part of this step.
+
+### 12.3 Endpoints
+
+| Request | Answer |
+|---|---|
+| `PUT /templates/{name}` | Creates the template or replaces it. `201` with a `Template` for a new version, `200` if the files are the same as the current version, `422` with Typst's error |
+| `GET /templates/{name}` | The `Template` and its files, in the format of `PUT`. `?version=3` for an older one |
+| `GET /templates` | `{ "items": [..], "cursor": ".." }` with all templates: name, current version, size, date. 100 at a time, `?cursor=` for more, `?prefix=` to filter |
+| `DELETE /templates/{name}` | Deletes all its versions. Saved documents stay. `204`, also if there was none |
+| `POST /render/{template}` | As today. `?version=3` renders an older version. The header `calamo-version` says which one was used |
+| `PUT /documents/{template}/{id}` and the other document requests | As today. `?version=3` on `PUT`. A `Document` has the new field `version` |
+
+```json
+{ "name": "invoice", "version": 3, "size": 18211, "created_at": 1798797600000,
+  "versions": [ { "version": 3, "size": 18211, "created_at": 1798797600000 },
+                { "version": 2, "size": 18100, "created_at": 1798618320000 } ] }
+```
+
+A template name has 1 to 128 letters, digits, `-`, `_` or `.`, as today.
+
+### 12.4 The files of a template, in one request
+
+The body of `PUT` is JSON. A text file is a string; any other file is base64:
+
+```json
+{ "files": {
+    "main.typ":        "#let data = json(\"data.json\")\n= Invoice #data.number",
+    "data.json":       "{ \"number\": \"2027-0001\" }",
+    "logo.svg":        "<svg xmlns=...",
+    "img/stamp.png":   { "base64": "iVBORw0KGgo..." }
+} }
+```
+
+- `main.typ` and `data.json` are required. `data.json` is the sample data, as in section 2.
+- Paths are relative, with `/` between folders. Each part follows the rule for names. No `..`, no path
+  that starts with `/`.
+- JSON, because every Rondine caller can send it with `.json(..)`, also with `.send_later()`, and the
+  text files stay readable. Base64 makes images a third larger on the way. Multipart and archives would
+  avoid that but need a parser on both sides.
+- A caller doesn't need the `calamo` crate, which would bring Typst into its program. The types
+  `Template` and `TemplateFiles` are exported for those who want them, for example in tests.
+
+### 12.5 The check at upload, and limits
+
+`PUT` renders the template once with its `data.json` before anything is stored. If that fails, nothing
+changes and the answer is `422` with Typst's message:
+
+```json
+{ "status": 422, "title": "Unprocessable Entity", "detail": "invoice/main.typ:4: unknown variable: custmer" }
+```
+
+Warnings refuse it too, as in `calamo::check`: a font that doesn't exist would otherwise be replaced
+silently. The check proves that the template works with the sample data, not with all data.
+
+| Limit | Value | Answer | Why |
+|---|---|---|---|
+| All files of a template, decoded | 2 MB | `413` | Rondine accepts 6 MB in a request; this leaves room for base64, and many templates fit in the memory of a Worker |
+| Files in a template | 32 | `413` | |
+| A path | 128 bytes | `400` | |
+| Kept versions of a template | 50 | | The oldest is deleted when the 51st is saved |
+| Time of one render, also of the check | 10 s, `CALAMO_RENDER_SECONDS` from 1 to 100 | `422` | See below |
+| Data, pages, fonts | 1 MB, 200 pages, as today | as today | |
+| Memory of a render | none | | Can't be limited from inside the function |
+
+**The time limit ends the waiting, not the work.** Typst can't be interrupted: it offers no hook, and a
+thread can't be stopped from outside. Typst itself ends a `while` loop after 10,000 rounds and a
+recursion at depth 80, but nested `for` loops can run for days. So:
+
+- On AWS, Azure, Google Cloud and locally, a render of an uploaded template runs in its own thread. When
+  the time is up, the caller gets `422` "the render took longer than 10 s", and the thread runs on until
+  the instance ends. It uses a processor meanwhile. On AWS the instance is frozen between requests, so it
+  slows the next ones.
+- On Cloudflare there are no threads. The render blocks the Worker until Cloudflare's own CPU limit ends
+  it. What happens to other requests in the same Worker then is to check.
+- At upload this keeps out templates that never end with their sample data: they are refused and never
+  stored. A template that only runs away with certain data gets through.
+- A render that was given up writes a warning to the log, with the number of renders that are stuck in
+  that instance.
+- **Open (B):** should an instance end itself after a render was given up, so that the cloud starts a
+  clean one? That cures the stuck thread, but requests that run in the same instance fail. Not built;
+  to decide with numbers from a cloud.
+
+Real limits for time and memory need the render in something that can be stopped: Typst compiled to
+WebAssembly and run by an interpreter with a budget, or a process of its own. Both are larger than this step.
+
+### 12.6 All calling apps share the templates
+
+**Every app that may call Calamo can read, replace and delete every template,** and read every saved
+document, as with `calamo::service` today. Rondine doesn't tell a called app who calls it, so Calamo
+can't keep apps apart. A name that the caller states itself would only look safe.
+
+- Apps that share one Calamo agree on names. The convention is a prefix with the app's name:
+  `shop.invoice`, `billing.invoice`. `GET /templates?prefix=shop.` lists one app's templates.
+- If two apps use the same name, the second `PUT` makes the next version of the same template.
+- Apps that must not see each other's templates each get a Calamo of their own, in separate projects.
+- When Rondine has a checked name, templates can be kept under it. The stored templates then need to be
+  moved once, because their keys change.
+
+**A second level for an app's own users isn't needed in Calamo.** Calamo could never check an app's
+users; only the app can. An app that lets its customers define templates puts the customer into the
+name, `shop.acme.invoice`, and checks its users itself. It should know that the limits above are weak
+against a hostile template (12.9): an app's own staff is fine, strangers are not.
+
+### 12.7 Versions
+
+- Versions are numbered from 1 for each template. `PUT` with changed files makes the next
+  one, which is current from then on. `PUT` with the same files changes nothing, so it can be repeated
+  and sent with `.send_later()`.
+- A version never changes. Renders use the current one unless `?version=` names another.
+- To go back, `GET` the old version and `PUT` it: that makes a new version with the old files.
+- A `Document` names the `version` it was made with. A saved document never changes, as today: the same
+  ID with the same data answers with the existing document, also if the template has a newer version.
+- Versions older than the newest 50 are deleted. A document can then name a version that is gone.
+- After `DELETE`, a small record stays so that the numbers go on: a new `invoice` starts at 4 if the
+  old one ended at 3, and a document's version never means two things.
+- Two `PUT`s at the same moment: one wins, the other gets `503` and can try again.
+
+Stored as: one record per template in the table `calamo-templates` (name, the list of versions), and
+one file per version in the bucket `calamo-templates`, with all files of that version.
+
+### 12.8 What a render costs, and what is cached
+
+| | Table reads | Bucket reads | |
+|---|---|---|---|
+| Template in the memory of the instance | 1 | 0 | The read finds the current version, so a replaced template is used at once everywhere |
+| Template not in memory | 1 | 1, up to 2.7 MB | Then the base64 is decoded, once |
+| `PUT /templates/{name}` | 1 | 0 | plus one render, one file written, one record written |
+
+- **Cached:** the files of up to 16 MB of template versions per instance, least recently used first out.
+  A version never changes, so the cache is never wrong. It is lost with the instance.
+- **Not cached:** Typst's own results. They are cleared after every render, as today (section 4). So a
+  render from the bucket takes the time of a compiled-in one plus the table read.
+- Compiled-in templates cost no reads, as today.
+- Times and prices on real clouds aren't measured.
+
+### 12.9 What an uploaded template may not do
+
+| | |
+|---|---|
+| Network | Nothing. Typst has no network, and Calamo gives it none. Uploaded templates can't list fonts to download |
+| Files | Only the files of its own version. Other templates and other versions don't exist for it. `../` leads nowhere |
+| Packages | `#import "@preview/..."` is an error. Nothing is downloaded. To use a package, copy its files into the template and import them by path |
+| WebAssembly plugins | `.wasm` files are refused at upload. Typst would run them, without any limit on time |
+| Fonts | Libertinus Serif only (D) |
+| Date, inputs | The date of the request. `sys.inputs` is empty |
+
+What it still can do: compute until the time limit and beyond (12.5), and use memory until the instance
+dies, for example with a very large image or `range(10000000000)`. Then the requests running in that
+instance fail, and the cloud starts a new one. Images are decoded by Typst's libraries, which see bytes
+from the uploader. Only apps that declare `.calls("calamo")` can upload, so the authors of templates are
+the developers and staff of those apps. Section 7 still holds for strangers.
+
+### 12.10 Tests, on the local runtime
+
+Create, replace, list and delete; a broken template with Typst's error; a template that never ends,
+given up after a short limit; two calling apps with the same template name, which share it; rendering and saving with
+an old version; limits; paths that try to leave the folder; packages and `.wasm`. The existing tests
+and examples stay as they are and must pass.
+
+Not testable here: everything on a real cloud. That includes the cost of a render,
+and what a stuck render does to an instance.
+
+## 13. Open questions
+
+1. Are archive (PDF/A) or electronic invoice formats needed? Typst supports some of them (to check).
+2. Fonts for uploaded templates, and a service with both compiled-in templates and uploads.

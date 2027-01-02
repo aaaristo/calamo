@@ -1,3 +1,4 @@
+use crate::world::RenderWorld;
 use std::fmt;
 use typst::diag::SourceDiagnostic;
 use typst::{World, WorldExt};
@@ -18,23 +19,25 @@ pub enum RenderError {
     TooManyFonts { bytes: usize, limit: usize },
     /// A font can't be loaded.
     Font(String),
+    /// The render took longer than the service allows.
+    TooSlow { seconds: u64 },
     /// A mistake in the template, or data that doesn't fit it: `invoice/main.typ:4: message`,
     /// one line per mistake.
     Template(String),
 }
 
 impl RenderError {
-    pub(crate) fn from_diagnostics(world: &dyn World, diagnostics: &[SourceDiagnostic]) -> Self {
+    pub(crate) fn from_diagnostics(world: &RenderWorld, diagnostics: &[SourceDiagnostic]) -> Self {
         let lines: Vec<String> = diagnostics.iter().map(|d| describe(world, d)).collect();
         RenderError::Template(lines.join("\n"))
     }
 }
 
-pub(crate) fn describe(world: &dyn World, d: &SourceDiagnostic) -> String {
+pub(crate) fn describe(world: &RenderWorld, d: &SourceDiagnostic) -> String {
     let Some(id) = d.span.id() else {
         return d.message.to_string();
     };
-    let path = id.get().vpath().get_without_slash();
+    let path = format!("{}{}", world.prefix(), id.get().vpath().get_without_slash());
     let line = world
         .range(d.span)
         .and_then(|range| world.source(id).ok()?.lines().byte_to_line(range.start));
@@ -60,6 +63,9 @@ impl fmt::Display for RenderError {
                 f,
                 "the document needs fonts of {bytes} bytes, and the limit is {limit}"
             ),
+            RenderError::TooSlow { seconds } => {
+                write!(f, "the render took longer than {seconds} s")
+            }
             RenderError::Font(message) => f.write_str(message),
             RenderError::Template(message) => f.write_str(message),
         }

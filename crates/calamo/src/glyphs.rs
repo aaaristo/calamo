@@ -1,16 +1,16 @@
 //! Finds characters that no font has. Typst draws an empty box for them, which nobody would notice
 //! until a customer gets an invoice without their name.
 
+use crate::world::RenderWorld;
 use crate::RenderError;
 use typst::diag::SourceDiagnostic;
 use typst::layout::{Frame, FrameItem};
-use typst::World;
 use typst_layout::PagedDocument;
 
 /// Enough to understand the problem.
 const MAX_REPORTED: usize = 5;
 
-pub(crate) fn check(world: &dyn World, document: &PagedDocument) -> Result<(), RenderError> {
+pub(crate) fn check(world: &RenderWorld, document: &PagedDocument) -> Result<(), RenderError> {
     let mut missing = Vec::new();
     for page in document.pages() {
         find(&page.frame, &mut missing);

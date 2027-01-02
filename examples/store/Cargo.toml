@@ -1,0 +1,12 @@
+[package]
+name = "store"
+description = "Example: an app whose invoice template can change while it runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rondine.workspace = true
+serde.workspace = true
+serde_json.workspace = true

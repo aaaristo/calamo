@@ -8,7 +8,12 @@ Italian for the hollow shaft of a feather, once cut to make a pen.
 **Status: early.** The library and the service work, and the service was tested on all four clouds. Start with
 [`DESIGN.md`](https://github.com/aaaristo/calamo/blob/main/DESIGN.md).
 
-Inside a [Rondine](https://github.com/aaaristo/rondine) app, after `cargo add calamo`:
+There are two ways to use it.
+
+## As a library, with templates built into your app
+
+Inside a [Rondine](https://github.com/aaaristo/rondine) app, after `cargo add calamo`. The templates are a
+folder in your repository and change with a deployment:
 
 ```rust
 static TEMPLATES: Templates = templates!("templates");
@@ -16,16 +21,61 @@ static TEMPLATES: Templates = templates!("templates");
 let pdf = calamo::render(&TEMPLATES, "invoice", &invoice, ctx.now())?;
 ```
 
-Or as a private service for other apps, see [`examples/pdf`](https://github.com/aaaristo/calamo/blob/main/examples/pdf/src/lib.rs):
+`calamo::service("pdf", &TEMPLATES)` makes a private app of the same templates, which other apps call;
+see [`examples/pdf`](https://github.com/aaaristo/calamo/blob/main/examples/pdf/src/lib.rs).
+
+## As a service, with templates that change while it runs
+
+`calamo::app()` is a ready app named `calamo`, without templates of its own. To add it to your Rondine project,
+run `cargo add calamo` in the deploy crate and add the app there, as a private app. This needs `rondine-deploy` and
+the `rondine` command 0.0.18 or later:
 
 ```rust
-// wait for the PDF
-ctx.app("pdf").post("/render/invoice").json(&invoice).await?;
-// or save it in a bucket, in the background
-ctx.app("pdf").put("/documents/invoice/2026-0042").json(&invoice).send_later().await?;
+Project::new()
+    .app(shop::app())                  // App::new("shop").calls("calamo")
+    .app(calamo::app().private())
 ```
 
-Libertinus Serif is built in. List other fonts, such as Japanese ones, and they are loaded when a document needs
+[`examples/service-deploy`](https://github.com/aaaristo/calamo/blob/main/examples/service-deploy/src/main.rs) is such a project.
+
+The calling app uploads a template, with sample data in `data.json`, and renders it:
+
+```rust
+let files = json!({ "files": {
+    "main.typ":  "#let data = json(\"data.json\")\n= Invoice #data.number",
+    "data.json": "{ \"number\": \"2027-0001\" }",
+    "logo.png":  { "base64": "iVBORw0KGgo..." },
+} });
+ctx.app("calamo").put("/templates/shop.invoice").json(&files).await?.error_for_status()?;
+
+// wait for the PDF
+let pdf = ctx.app("calamo").post("/render/shop.invoice").json(&invoice).await?.error_for_status()?.body;
+// or save it in a bucket, in the background
+ctx.app("calamo").put("/documents/shop.invoice/2027-0042").json(&invoice).send_later().await?;
+```
+
+| Request | Answer |
+|---|---|
+| `PUT /templates/{name}` | Creates or replaces the template. It is rendered once with its `data.json`; if that fails, the answer is `422` with Typst's error and nothing changes |
+| `GET /templates/{name}` | The template and its files. `?version=3` for an older one |
+| `GET /templates` | All templates. `?prefix=shop.` filters |
+| `DELETE /templates/{name}` | Deletes all its versions |
+| `POST /render/{template}` | The PDF. `?version=3` uses an older version |
+| `PUT /documents/{template}/{id}` | Saves the PDF, and says which version it was made with |
+
+- Replacing a template keeps the old versions, the newest 50.
+- A template has up to 2 MB in up to 32 files. A render may take 10 seconds; set `CALAMO_RENDER_SECONDS`
+  for more. After that the caller gets an error, but the render can't be stopped and runs on in the
+  background.
+- A template sees only its own files: no network, no packages, no other template. It can use only
+  Libertinus Serif.
+- **All apps that call the same Calamo share the templates.** Each can read, replace and delete all of
+  them. Put the app's name in front, as in `shop.invoice`, so that two apps don't use the same name.
+- Upload only templates from people you trust. A template can use up the memory of an instance.
+
+## Fonts
+
+Libertinus Serif is built in. With the library, list other fonts, such as Japanese ones, and they are loaded when a document needs
 them:
 
 ```sh
